@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Midterm Project — Sensor-Driven Crop Biomass &amp; Irrigation ML | Kian Rasti</title>
+<style>
+  :root {
+    --bg: #071714;
+    --bg-2: #0b211c;
+    --surface: rgba(14, 38, 33, 0.88);
+    --surface-solid: #0e2621;
+    --border: rgba(52, 211, 153, 0.22);
+    --text: #ecfdf5;
+    --muted: #94b8ad;
+    --accent: #10b981;
+    --accent-2: #34d399;
+    --amber: #f59e0b;
+    --coral: #ef4444;
+    --blue: #38bdf8;
+    --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    --code-bg: #05110e;
+    --math-bg: rgba(7, 23, 20, 0.72);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html.light {
+    --bg: #f3faf7;
+    --bg-2: #e4f3ec;
+    --surface: rgba(255, 255, 255, 0.94);
+    --surface-solid: #ffffff;
+    --border: rgba(5, 150, 105, 0.24);
+    --text: #06281e;
+    --muted: #3b6659;
+    --accent: #059669;
+    --accent-2: #047857;
+    --amber: #d97706;
+    --coral: #dc2626;
+    --blue: #0284c7;
+    --shadow: 0 14px 36px rgba(6, 40, 30, 0.10);
+    --code-bg: #0b211c;
+    --math-bg: rgba(236, 253, 245, 0.88);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background 300ms ease, color 300ms ease;
+  }
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      radial-gradient(circle at 18% 20%, rgba(16, 185, 129, 0.14), transparent 42%),
+      radial-gradient(circle at 82% 78%, rgba(56, 189, 248, 0.10), transparent 42%),
+      linear-gradient(rgba(16, 185, 129, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(16, 185, 129, 0.04) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+  }
+
+  /* HUD */
+  .hud {
+    position: fixed; top: 12px; left: 18px; right: 18px; z-index: 50;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    pointer-events: none;
+  }
+  .hud-group { display: flex; align-items: center; gap: 8px; pointer-events: auto; flex-wrap: wrap; }
+  .pill-btn, .timer-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    backdrop-filter: blur(10px); cursor: pointer; text-decoration: none;
+    transition: transform 180ms var(--ease), border-color 180ms ease, background 180ms ease;
+  }
+  .pill-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+  .pill-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .timer-pill { font-variant-numeric: tabular-nums; }
+  .timer-pill.warn { border-color: var(--amber); color: var(--amber); }
+  .timer-pill.over { border-color: var(--coral); color: var(--coral); }
+  .timer-pill.hidden { display: none !important; }
+  .timer-hide-btn {
+    background: transparent; border: none; color: var(--muted); cursor: pointer;
+    font-size: 13px; line-height: 1; padding: 0 2px; margin-left: 2px;
+  }
+  .timer-hide-btn:hover { color: var(--coral); }
+  #show-timer-btn.hidden { display: none !important; }
+
+  /* Deck Stage */
+  .deck {
+    position: relative; z-index: 1; width: 100vw; height: 100vh;
+    perspective: 1400px; overflow: hidden;
+  }
+  .slide {
+    position: absolute; inset: 0;
+    padding: 58px 44px 48px;
+    display: flex; flex-direction: column; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transform: translate3d(6%, 0, 0) scale(0.97);
+    transition: transform 520ms var(--ease), opacity 420ms ease;
+    will-change: transform, opacity;
+  }
+  .slide.active {
+    opacity: 1; pointer-events: auto;
+    transform: translate3d(0, 0, 0) scale(1);
+    z-index: 2;
+  }
+  .slide.prev {
+    opacity: 0;
+    transform: translate3d(-6%, 0, 0) scale(0.97);
+  }
+  body.trans-zoom .slide { transform: scale(0.90); }
+  body.trans-zoom .slide.active { transform: scale(1); }
+  body.trans-zoom .slide.prev { transform: scale(1.07); }
+  body.trans-fade .slide, body.trans-fade .slide.prev { transform: none; }
+
+  .slide-inner {
+    width: 100%; max-width: 1240px; margin: 0 auto;
+    display: flex; flex-direction: column; gap: 14px;
+    max-height: calc(100vh - 110px);
+  }
+
+  /* Typography */
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--accent-2);
+  }
+  .eyebrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  h1 {
+    font-size: clamp(1.9rem, 3.6vw, 3.2rem); line-height: 1.12; font-weight: 800; letter-spacing: -0.02em;
+  }
+  h2 {
+    font-size: clamp(1.35rem, 2.3vw, 2.05rem); line-height: 1.18; font-weight: 750; letter-spacing: -0.015em;
+  }
+  h3 { font-size: clamp(0.95rem, 1.25vw, 1.12rem); font-weight: 700; }
+  .lead { font-size: clamp(0.92rem, 1.25vw, 1.08rem); color: var(--muted); line-height: 1.48; }
+  .grad {
+    background: linear-gradient(120deg, var(--accent-2), var(--blue));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  /* Cards & Grids */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow);
+    backdrop-filter: blur(10px);
+  }
+  .badge {
+    display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgba(16, 185, 129, 0.16); color: var(--accent-2); border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+  .badge.amber { background: rgba(245, 158, 11, 0.16); color: var(--amber); border-color: rgba(245, 158, 11, 0.35); }
+  .badge.coral { background: rgba(239, 68, 68, 0.16); color: var(--coral); border-color: rgba(239, 68, 68, 0.35); }
+  .badge.blue { background: rgba(56, 189, 248, 0.16); color: var(--blue); border-color: rgba(56, 189, 248, 0.35); }
+
+  /* Fragments */
+  .frag {
+    opacity: 0; transform: translate3d(0, 14px, 0);
+    transition: opacity 380ms ease, transform 420ms var(--ease);
+  }
+  .frag.visible { opacity: 1; transform: translate3d(0, 0, 0); }
+
+  /* Animated Bars */
+  .bar-track {
+    width: 100%; height: 9px; border-radius: 999px; background: rgba(148, 184, 173, 0.16);
+    overflow: hidden; margin-top: 6px;
+  }
+  .bar-fill {
+    height: 100%; border-radius: 999px; transform-origin: left center;
+    transform: scaleX(0); transition: transform 900ms var(--ease);
+  }
+  .slide.active .bar-fill.go { transform: scaleX(1); }
+
+  /* Math Typography (100% Offline Native) */
+  .math-box {
+    background: var(--math-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 12px; margin: 6px 0;
+    font-family: 'Cambria Math', 'Times New Roman', Georgia, serif;
+    font-size: clamp(0.88rem, 1.1vw, 1.04rem); line-height: 1.55;
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+  }
+  .frac {
+    display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle;
+    margin: 0 3px; font-size: 0.88em; line-height: 1.1;
+  }
+  .frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 4px 2px; }
+  .frac > span:last-child { padding: 2px 4px 0; }
+  .sym { font-style: italic; }
+
+  /* Split Bar */
+  .split-bar {
+    display: flex; width: 100%; height: 34px; border-radius: 10px; overflow: hidden;
+    border: 1px solid var(--border); font-size: 12px; font-weight: 700;
+  }
+  .split-seg {
+    display: flex; align-items: center; justify-content: center; color: #fff;
+    transition: transform 700ms var(--ease); transform-origin: left;
+  }
+
+  /* Tables & Code */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { color: var(--accent-2); font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .code-tabs { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .code-tab {
+    padding: 4px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    background: rgba(16, 185, 129, 0.12); color: var(--muted); border: 1px solid transparent;
+  }
+  .code-tab.active { background: var(--accent); color: #fff; }
+  pre.code-view {
+    background: var(--code-bg); color: #d1fae5; border: 1px solid var(--border);
+    border-radius: 12px; padding: 11px 14px; font-family: 'Cascadia Code', Consolas, monospace;
+    font-size: 11.5px; line-height: 1.45; overflow: hidden; white-space: pre-wrap;
+  }
+
+  /* Confusion Matrix */
+  .cm-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; text-align: center; font-size: 12px; }
+  .cm-cell {
+    padding: 12px 8px; border-radius: 10px; font-weight: 800; font-size: 16px;
+    border: 1px solid var(--border);
+  }
+
+  /* Footer & Progress */
+  .slide-footer {
+    position: fixed; bottom: 12px; left: 22px; right: 22px; z-index: 40;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11.5px; color: var(--muted); pointer-events: none;
+  }
+  .progress-bar {
+    position: fixed; bottom: 0; left: 0; height: 4px; z-index: 60;
+    background: linear-gradient(90deg, var(--accent), var(--blue));
+    transition: width 360ms var(--ease);
+  }
+
+  /* Speaker Notes Drawer & Overview Modal */
+  .notes-drawer {
+    position: fixed; bottom: 38px; left: 50%; transform: translateX(-50%) translateY(120%);
+    width: min(820px, 92vw); z-index: 70;
+    background: var(--surface-solid); border: 1px solid var(--accent);
+    border-radius: 16px; padding: 14px 18px; box-shadow: var(--shadow);
+    transition: transform 280ms var(--ease);
+  }
+  .notes-drawer.open { transform: translateX(-50%) translateY(0); }
+  .overview {
+    position: fixed; inset: 0; z-index: 80; background: rgba(4, 12, 10, 0.92);
+    backdrop-filter: blur(12px); padding: 64px 36px 36px;
+    display: none; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px;
+    overflow-y: auto;
+  }
+  .overview.open { display: grid; }
+  .ov-card {
+    background: var(--surface-solid); border: 1px solid var(--border); border-radius: 14px;
+    padding: 16px; cursor: pointer; transition: transform 180ms ease, border-color 180ms ease;
+    color: var(--text);
+  }
+  .ov-card:hover { transform: translateY(-3px); border-color: var(--accent); }
+  .ov-card.current { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+  /* Reduced Motion */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
+  /* Print Mode */
+  body.print-mode, body.print-mode .deck { overflow: visible !important; height: auto !important; }
+  body.print-mode .slide { position: relative !important; opacity: 1 !important; transform: none !important; page-break-after: always; min-height: 100vh; }
+  body.print-mode .frag { opacity: 1 !important; transform: none !important; }
+  body.print-mode .hud, body.print-mode .progress-bar { display: none !important; }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<!-- PRESENTER HUD -->
+<header class="hud">
+  <div class="hud-group">
+    <a class="pill-btn" href="./index.html" title="Back to ML Projects Hub">← Hub</a>
+    <span class="pill-btn" style="cursor:default;">COM405 • Midterm</span>
+    <span class="pill-btn" id="slide-counter" style="cursor:default;">1 / 7</span>
+  </div>
+  <div class="hud-group">
+    <div class="timer-pill" id="timer-pill" title="Click: Start/Pause • Double-click: Reset">
+      <span id="timer-dot">⏱</span>
+      <span id="timer-display">00:00</span>
+      <span style="opacity:0.65;font-weight:500;">/ 05:00</span>
+      <button class="timer-hide-btn" id="hide-timer-btn" title="Hide timer (M)">✕</button>
+    </div>
+    <button class="pill-btn hidden" id="show-timer-btn" title="Show timer (M)">⏱ Timer</button>
+    <button class="pill-btn" id="btn-prev" title="Previous (←)">◀</button>
+    <button class="pill-btn" id="btn-next" title="Next (→ / Space)">▶</button>
+    <button class="pill-btn" id="btn-replay" title="Replay slide animations (R)">↻ Replay</button>
+    <button class="pill-btn" id="btn-trans" title="Switch transition (T)">✨ Parallax</button>
+    <button class="pill-btn" id="btn-notes" title="Speaker Notes (N)">📝 Notes</button>
+    <button class="pill-btn" id="btn-overview" title="Slide Grid (O)">⊞ Grid</button>
+    <button class="pill-btn" id="btn-theme" title="Dark / Light Projector Mode (L)">☀ Light</button>
+    <button class="pill-btn" id="btn-full" title="Fullscreen (F)">⛶</button>
+  </div>
+</header>
+
+<main class="deck" id="deck">
+
+  <!-- SLIDE 1: TITLE -->
+  <section class="slide active" data-title="Title &amp; Overview" data-ref="Burkov Ch. 3–5 • COM405 Midterm">
+    <div class="slide-inner" style="position:relative;">
+      <canvas id="hero-canvas" style="position:absolute;inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);z-index:-1;opacity:0.45;pointer-events:none;"></canvas>
+      <div class="eyebrow"><span class="dot"></span><span>MACHINE LEARNING (COM405) • MIDTERM PROJECT</span></div>
+      <h1>Sensor-Driven Crop <span class="grad">Biomass Prediction</span> &amp; <span class="grad">Irrigation Trigger</span> Optimization</h1>
+      <p class="lead" style="max-width:860px;">
+        Replacing rigid single-threshold greenhouse rules with calibrated <strong>Linear Regression (Gradient Descent + L2)</strong> and <strong>Binary Logistic Regression</strong> over 5 environmental sensors (<span class="sym">N</span> = 1,500).
+      </p>
+
+      <div class="grid-3" style="margin-top:6px;">
+        <div class="card">
+          <span class="badge">Presenter &amp; Creator</span>
+          <h3 style="margin-top:8px;">Kian Rasti</h3>
+          <p class="lead" style="font-size:13px;">Student ID: <strong>240417696</strong> • Order <strong>#13</strong></p>
+        </div>
+        <div class="card">
+          <span class="badge blue">Task A • Regression</span>
+          <h3 style="margin-top:8px;">Daily Biomass Growth</h3>
+          <p class="lead" style="font-size:13px;">Continuous <span class="sym">y</span><sup>(reg)</sup> ∈ ℝ (grams/day) via MSE + Z-Score GD</p>
+        </div>
+        <div class="card">
+          <span class="badge amber">Task B • Classification</span>
+          <h3 style="margin-top:8px;">Irrigation Decision</h3>
+          <p class="lead" style="font-size:13px;">Binary <span class="sym">y</span><sup>(bin)</sup> ∈ {0, 1} via Sigmoid Probability</p>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 16px;">
+        <span style="font-size:13px;">Script: <code>midterm_greenhouse_lr.py</code> • Hosted at <strong>kian.kitech.info/ml-projects</strong></span>
+        <span style="font-size:12px;color:var(--muted);">Controls: <strong>Space / →</strong> Next • <strong>N</strong> Notes • <strong>M</strong> Hide/Show Timer • <strong>L</strong> Light Mode</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: STEP 1 PROBLEM DEFINITION -->
+  <section class="slide" data-title="Step 1: Problem &amp; 5 Sensors" data-ref="Burkov Sec. 1.1 &amp; 5.1.4 • Scale Disparity">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEP 1 • PROBLEM DEFINITION &amp; TELEMETRY</span></div>
+      <h2>Five Greenhouse Sensors with Massive Scale Disparity</h2>
+      <p class="lead">Raw sensor vectors <span class="sym">x<sub>i</sub></span> ∈ ℝ<sup>5</sup> span orders of magnitude—breaking naive gradient descent unless standardized.</p>
+
+      <div class="grid-5">
+        <div class="card frag">
+          <span class="badge">x<sup>(1)</sup></span>
+          <h3 style="margin-top:6px;">Temperature</h3>
+          <div style="font-size:19px;font-weight:800;margin:4px 0;">24.0 ± 4.5 °C</div>
+          <div style="font-size:11.5px;color:var(--muted);">Normal dist.</div>
+          <div class="bar-track"><div class="bar-fill go" style="width:18%;background:var(--blue);"></div></div>
+        </div>
+        <div class="card frag">
+          <span class="badge">x<sup>(2)</sup></span>
+          <h3 style="margin-top:6px;">Humidity</h3>
+          <div style="font-size:19px;font-weight:800;margin:4px 0;">65.0 ± 14 %</div>
+          <div style="font-size:11.5px;color:var(--muted);">Normal dist.</div>
+          <div class="bar-track"><div class="bar-fill go" style="width:36%;background:var(--blue);"></div></div>
+        </div>
+        <div class="card frag">
+          <span class="badge">x<sup>(3)</sup></span>
+          <h3 style="margin-top:6px;">Soil Moisture</h3>
+          <div style="font-size:19px;font-weight:800;margin:4px 0;">20 – 80 %</div>
+          <div style="font-size:11.5px;color:var(--muted);">Uniform dist.</div>
+          <div class="bar-track"><div class="bar-fill go" style="width:45%;background:var(--accent);"></div></div>
+        </div>
+        <div class="card frag" style="border-color:var(--coral);">
+          <span class="badge coral">x<sup>(4)</sup> DOMINANT SCALE</span>
+          <h3 style="margin-top:6px;">Light PAR</h3>
+          <div style="font-size:19px;font-weight:800;margin:4px 0;color:var(--coral);">150 – 850</div>
+          <div style="font-size:11.5px;color:var(--muted);">μmol/m²/s</div>
+          <div class="bar-track"><div class="bar-fill go" style="width:100%;background:var(--coral);"></div></div>
+        </div>
+        <div class="card frag" style="border-color:var(--amber);">
+          <span class="badge amber">x<sup>(5)</sup> TINY SCALE</span>
+          <h3 style="margin-top:6px;">Nutrient EC</h3>
+          <div style="font-size:19px;font-weight:800;margin:4px 0;color:var(--amber);">1.0 – 2.5</div>
+          <div style="font-size:11.5px;color:var(--muted);">mS/cm</div>
+          <div class="bar-track"><div class="bar-fill go" style="width:6%;background:var(--amber);"></div></div>
+        </div>
+      </div>
+
+      <div class="grid-2 frag" style="margin-top:4px;">
+        <div class="card" style="border-left:4px solid var(--accent);">
+          <span class="badge">Target A • Supervised Regression</span>
+          <h3 style="margin:6px 0 4px;">Daily Crop Biomass Growth <span class="sym">y<sub>i</sub></span><sup>(reg)</sup> ∈ ℝ</h3>
+          <p class="lead" style="font-size:13px;">Driven by Light PAR, EC, Soil Moisture, and thermal optimum (~23.5 °C) with Gaussian sensor noise σ = 0.45 g/day.</p>
+        </div>
+        <div class="card" style="border-left:4px solid var(--amber);">
+          <span class="badge amber">Target B • Binary Classification</span>
+          <h3 style="margin:6px 0 4px;">Irrigation State <span class="sym">y<sub>i</sub></span><sup>(bin)</sup> ∈ {0, 1}</h3>
+          <p class="lead" style="font-size:13px;">Replaces rigid "moisture &lt; 35%" rules with joint moisture + temperature + humidity sigmoid boundary (1 = Irrigate, 0 = Optimal).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: STEPS 2 & 3 AIMS & BENEFITS -->
+  <section class="slide" data-title="Steps 2 &amp; 3: Aims &amp; Benefits" data-ref="Edge Deployment • Explainability">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEPS 2 &amp; 3 • PROJECT AIMS &amp; ENGINEERING BENEFITS</span></div>
+      <h2>Reproducible Pipeline Built for Edge Microcontrollers</h2>
+
+      <div class="card frag" style="padding:12px 16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;text-align:center;">
+          <div style="flex:1;min-width:140px;"><span class="badge">1. Calibrated Data</span><div style="font-size:12.5px;margin-top:4px;">1,500 readings, σ = 0.45</div></div>
+          <div style="color:var(--accent);font-weight:800;">→</div>
+          <div style="flex:1;min-width:140px;"><span class="badge coral">2. Baseline Failure</span><div style="font-size:12.5px;margin-top:4px;">Unscaled GD stalls</div></div>
+          <div style="color:var(--accent);font-weight:800;">→</div>
+          <div style="flex:1;min-width:140px;"><span class="badge blue">3. Burkov Pipeline</span><div style="font-size:12.5px;margin-top:4px;">Split + Z-Score + L2</div></div>
+          <div style="color:var(--accent);font-weight:800;">→</div>
+          <div style="flex:1;min-width:140px;"><span class="badge">4. Optimal Weights</span><div style="font-size:12.5px;margin-top:4px;">Deployable (w*, b*)</div></div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:4px;">
+        <div class="card frag">
+          <span class="badge">Benefit 1</span>
+          <h3 style="margin:6px 0 4px;">Pre-Deployment ESP32 Validation</h3>
+          <p class="lead" style="font-size:13px;">Validates convergence and tunes α, C in Python before flashing lightweight inference weights (w*, b*) onto microcontrollers.</p>
+        </div>
+        <div class="card frag">
+          <span class="badge blue">Benefit 2</span>
+          <h3 style="margin:6px 0 4px;">Water &amp; Nutrient Conservation</h3>
+          <p class="lead" style="font-size:13px;">Calibrated sigmoid probability P(Irrigate) ≥ 0.5 prevents over-watering, root hypoxia, and fertilizer runoff.</p>
+        </div>
+        <div class="card frag">
+          <span class="badge amber">Benefit 3</span>
+          <h3 style="margin:6px 0 4px;">High Model Explainability</h3>
+          <p class="lead" style="font-size:13px;">One scalar weight w<sup>(j)</sup> per standardized sensor lets operators inspect exact growth and drought drivers directly.</p>
+        </div>
+        <div class="card frag">
+          <span class="badge">Benefit 4</span>
+          <h3 style="margin:6px 0 4px;">O(D) = 5 Near-Zero Latency</h3>
+          <p class="lead" style="font-size:13px;">Inference wx + b requires just 5 multiplications and 5 additions—ideal for real-time edge control loops.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: STEP 4 SOLUTION ROUTE & CONTOUR DEMO -->
+  <section class="slide" data-title="Step 4: Route &amp; Scaling Demo" data-ref="Burkov Sec. 5.1.4, 5.3, 5.5, 5.7">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEP 4 • SOLUTION ROUTE &amp; FEATURE SCALING DIAGNOSIS</span></div>
+      <h2>Why Z-Score Standardization Unlocks 200,000× Faster Steps</h2>
+
+      <div class="card frag" style="padding:10px 14px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;">
+          <span>Burkov Sec. 5.3 — Three-Set Partitioning (N = 1,500)</span>
+          <span style="color:var(--accent-2);">random_state=42</span>
+        </div>
+        <div class="split-bar">
+          <div class="split-seg" style="width:70%;background:#059669;">70% Train (1,050) — Learn w, b</div>
+          <div class="split-seg" style="width:15%;background:#0284c7;">15% Val (225)</div>
+          <div class="split-seg" style="width:15%;background:#d97706;">15% Test (225)</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="align-items:stretch;">
+        <div class="card frag" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <span class="badge coral">Unscaled Baseline</span>
+            <h3 style="margin:6px 0;">Elongated Loss Valley (α = 10⁻⁷)</h3>
+            <p class="lead" style="font-size:12.5px;">Light PAR [150, 850] dominates ∂J/∂w<sup>(4)</sup>, forcing α = 10⁻⁷ to prevent overflow. After 300 epochs, Val MSE stalls at <strong>5.3080</strong>.</p>
+          </div>
+          <canvas id="gd-unscaled" width="500" height="200" style="width:100%;height:180px;margin-top:8px;border-radius:10px;background:rgba(0,0,0,0.22);"></canvas>
+        </div>
+        <div class="card frag" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <span class="badge">Z-Score Standardized</span>
+            <h3 style="margin:6px 0;">Isotropic Contours (Tuned α = 0.02)</h3>
+            <p class="lead" style="font-size:12.5px;">Rescaling via training (μ, σ) balances all gradients—enabling <strong>200,000× larger steps</strong> (grid search α ∈ {0.005, 0.02, 0.05}) and Val MSE <strong>0.3328</strong>.</p>
+          </div>
+          <canvas id="gd-scaled" width="500" height="200" style="width:100%;height:180px;margin-top:8px;border-radius:10px;background:rgba(0,0,0,0.22);"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: STEP 5 MATHEMATICAL FORMULATION -->
+  <section class="slide" data-title="Step 5: Mathematical Mechanics" data-ref="Burkov Sec. 3.1, 3.2, 4.2, 5.1.4, 5.5">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEP 5 • MATHEMATICAL FORMULATION &amp; MECHANICS</span></div>
+      <h2>Convex Optimization &amp; Probabilistic Decision Boundary</h2>
+
+      <div class="grid-3">
+        <div class="card frag">
+          <span class="badge blue">1. Standardization (Sec. 5.1.4)</span>
+          <div class="math-box">
+            <span class="sym">x̂</span><sup>(j)</sup> = <div class="frac"><span><span class="sym">x</span><sup>(j)</sup> − μ<sup>(j)</sup></span><span>σ<sup>(j)</sup></span></div>
+          </div>
+          <p class="lead" style="font-size:12px;">μ<sup>(j)</sup>, σ<sup>(j)</sup> are computed <strong>strictly on the training set</strong> (zero data leakage) and applied to val/test splits.</p>
+        </div>
+
+        <div class="card frag">
+          <span class="badge">2. Ridge MSE &amp; GD (Sec. 3.1, 4.2, 5.5)</span>
+          <div class="math-box">
+            <span class="sym">J</span>(w,b) = <div class="frac"><span>1</span><span>N</span></div>∑(y<sub>i</sub> − (wx<sub>i</sub>+b))² + C‖w‖²
+          </div>
+          <p class="lead" style="font-size:12px;">Smooth, continuously differentiable, and strictly convex—guaranteeing convergence to the unique global minimum.</p>
+        </div>
+
+        <div class="card frag">
+          <span class="badge amber">3. Logistic Sigmoid (Sec. 3.2)</span>
+          <div class="math-box">
+            <span class="sym">f</span><sub>w,b</sub>(x) = <div class="frac"><span>1</span><span>1 + e<sup>−(wx+b)</sup></span></div> ∈ (0, 1)
+          </div>
+          <p class="lead" style="font-size:12px;">Maximizes L2-regularized log-likelihood; avoids underflow and outputs calibrated irrigation probabilities.</p>
+        </div>
+      </div>
+
+      <div class="card frag" style="display:grid;grid-template-columns:1.1fr 1.4fr;gap:16px;align-items:center;">
+        <div>
+          <span class="badge amber">Interactive Decision Boundary</span>
+          <h3 style="margin:6px 0 4px;">Sigmoid Trigger: <span id="sig-readout" style="color:var(--accent-2);">z = 0.00 → P = 0.500 (Irrigate)</span></h3>
+          <p class="lead" style="font-size:12.5px;">Slide <span class="sym">z = wx + b</span> to see how standardized moisture, temperature, and humidity smoothly cross the 0.50 threshold:</p>
+          <input id="sig-slider" type="range" min="-5" max="5" step="0.1" value="0" style="width:100%;margin-top:8px;accent-color:var(--accent);">
+        </div>
+        <canvas id="sig-canvas" width="520" height="150" style="width:100%;height:145px;border-radius:10px;background:rgba(0,0,0,0.22);"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: STEP 6 VERIFIED LIVE RESULTS -->
+  <section class="slide" data-title="Step 6: Verified Test Results" data-ref="Exact Output • midterm_greenhouse_lr.py">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEP 6 • VERIFIED TEST RESULTS (REAL PYTHON EXECUTION)</span></div>
+      <h2>93.7% MSE Reduction &amp; 98.67% Irrigation Test Accuracy</h2>
+
+      <div class="grid-4">
+        <div class="card frag" style="text-align:center;padding:10px;">
+          <div style="font-size:11.5px;color:var(--muted);">Unscaled Val MSE</div>
+          <div style="font-size:24px;font-weight:800;color:var(--coral);" class="count-up" data-target="5.3080" data-dec="4">5.3080</div>
+        </div>
+        <div class="card frag" style="text-align:center;padding:10px;">
+          <div style="font-size:11.5px;color:var(--muted);">Optimized Test MSE / RMSE</div>
+          <div style="font-size:24px;font-weight:800;color:var(--accent-2);"><span class="count-up" data-target="0.3355" data-dec="4">0.3355</span> <span style="font-size:13px;">(0.579 g/d)</span></div>
+        </div>
+        <div class="card frag" style="text-align:center;padding:10px;">
+          <div style="font-size:11.5px;color:var(--muted);">Logistic Test Accuracy</div>
+          <div style="font-size:24px;font-weight:800;color:var(--blue);"><span class="count-up" data-target="98.67" data-dec="2">98.67</span>%</div>
+        </div>
+        <div class="card frag" style="text-align:center;padding:10px;">
+          <div style="font-size:11.5px;color:var(--muted);">Logistic ROC-AUC (C* = 0.1)</div>
+          <div style="font-size:24px;font-weight:800;color:var(--amber);" class="count-up" data-target="0.9996" data-dec="4">0.9996</div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="align-items:stretch;">
+        <div class="card frag">
+          <h3 style="font-size:13.5px;margin-bottom:6px;">GD MSE Convergence (300 Epochs)</h3>
+          <canvas id="mse-chart" width="380" height="210" style="width:100%;height:195px;border-radius:10px;background:rgba(0,0,0,0.22);"></canvas>
+        </div>
+        <div class="card frag">
+          <h3 style="font-size:13.5px;margin-bottom:6px;">Learned Weights w* (b* = 10.932)</h3>
+          <canvas id="weights-chart" width="380" height="210" style="width:100%;height:195px;border-radius:10px;background:rgba(0,0,0,0.22);"></canvas>
+        </div>
+        <div class="card frag" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <h3 style="font-size:13.5px;">Logistic Test Matrix (222 / 225)</h3>
+          <div class="cm-grid" style="margin:6px 0;">
+            <div></div><div style="font-size:11px;color:var(--muted);">Pred 0</div><div style="font-size:11px;color:var(--muted);">Pred 1</div>
+            <div style="font-size:11px;color:var(--muted);">True 0</div>
+            <div class="cm-cell" style="background:rgba(16,185,129,0.24);color:var(--accent-2);">151</div>
+            <div class="cm-cell" style="background:rgba(239,68,68,0.14);color:var(--coral);">1</div>
+            <div style="font-size:11px;color:var(--muted);">True 1</div>
+            <div class="cm-cell" style="background:rgba(239,68,68,0.14);color:var(--coral);">2</div>
+            <div class="cm-cell" style="background:rgba(56,189,248,0.24);color:var(--blue);">71</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;padding-top:4px;border-top:1px solid var(--border);">
+            <span>Prec: <strong>0.9861</strong></span>
+            <span>Rec: <strong>0.9726</strong></span>
+            <span>C*: <strong>0.1</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: CODE, BENCHMARKS, CREATOR & REFERENCES -->
+  <section class="slide" data-title="Code, Benchmarks &amp; References" data-ref="Burkov 2019 • Kian Rasti (240417696)">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>CODE HIGHLIGHTS, BENCHMARKS, DOWNLOADS &amp; REFERENCES</span></div>
+      <h2>Reproducible Implementation &amp; Attribution</h2>
+
+      <div class="grid-2" style="align-items:start;">
+        <div class="card frag">
+          <div class="code-tabs">
+            <button class="code-tab active" data-tab="gd">GD Loop</button>
+            <button class="code-tab" data-tab="grid">Grid Search</button>
+            <button class="code-tab" data-tab="log">Logistic</button>
+          </div>
+          <pre class="code-view" id="code-box"></pre>
+        </div>
+
+        <div class="card frag">
+          <h3 style="margin-bottom:6px;">Expected vs. Actual Verified Output</h3>
+          <table>
+            <thead><tr><th>Metric</th><th>Baseline</th><th>Optimized Test</th></tr></thead>
+            <tbody>
+              <tr><td>Linear Reg. MSE</td><td style="color:var(--coral);">5.3080 (Val)</td><td style="color:var(--accent-2);font-weight:700;">0.3355 (RMSE 0.579)</td></tr>
+              <tr><td>Tuned Params</td><td>α = 10⁻⁷ (stalled)</td><td>α = 0.02, L2 C = 0.0</td></tr>
+              <tr><td>Top Weights w*</td><td>Skewed by Light</td><td>Light: 2.007, EC: 0.722</td></tr>
+              <tr><td>Logistic Acc / AUC</td><td>N/A</td><td style="color:var(--blue);font-weight:700;">98.67% / 0.9996</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2 frag">
+        <div class="card" style="padding:11px 14px;">
+          <h3 style="font-size:13px;margin-bottom:4px;">Creator &amp; Academic References</h3>
+          <p style="font-size:12px;color:var(--muted);line-height:1.45;">
+            <strong>Creator:</strong> Kian Rasti (ID: <code>240417696</code>) • COM405 Machine Learning • Order #13.<br>
+            <strong>Reference:</strong> A. Burkov, <em>The Hundred-Page Machine Learning Book</em> (2019) — Sec. 3.1, 3.2, 4.2, 5.1.4, 5.3, 5.5–5.7. Software: <code>numpy</code>, <code>scikit-learn</code>, <code>matplotlib</code>.
+          </p>
+        </div>
+        <div class="card" style="padding:11px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <a class="pill-btn active" href="./midterm_greenhouse_lr.py" download>⬇ Download .py</a>
+          <a class="pill-btn" href="./midterm_greenhouse_lr.ipynb" download>⬇ Notebook .ipynb</a>
+          <a class="pill-btn" href="https://colab.research.google.com/github/KianRasti/portfolio/blob/main/public/ml-projects/midterm_greenhouse_lr.ipynb" target="_blank" rel="noopener">▶ Google Colab</a>
+          <a class="pill-btn" href="./midterm_results.png" target="_blank">🖼 PNG Figure</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- SPEAKER NOTES -->
+<aside class="notes-drawer" id="notes-drawer">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+    <strong style="font-size:12px;color:var(--accent-2);text-transform:uppercase;letter-spacing:0.06em;">Speaker Notes (3–5 Min Pacing)</strong>
+    <button class="pill-btn" id="close-notes" style="padding:2px 8px;font-size:11px;">✕</button>
+  </div>
+  <p id="notes-text" style="font-size:13.5px;line-height:1.5;color:var(--text);"></p>
+</aside>
+
+<!-- OVERVIEW GRID -->
+<div class="overview" id="overview"></div>
+
+<footer class="slide-footer">
+  <span>Kian Rasti (240417696) • COM405 Machine Learning • Order #13</span>
+  <span id="footer-ref">Burkov Ch. 3–5 • COM405 Midterm</span>
+</footer>
+<div class="progress-bar" id="progress-bar"></div>
+
+<script>
+const MIDTERM_DATA = {
+  histRaw: [124.715,69.994,40.501,24.602,16.03,11.404,8.907,7.555,6.821,6.42,6.199,6.074,6.001,5.956,5.927,5.906,5.889,5.874,5.861,5.849,5.837,5.825,5.813,5.802,5.79,5.778,5.767,5.756,5.744,5.733,5.721,5.71,5.699,5.688,5.676,5.665,5.654,5.643,5.632,5.621,5.61,5.599,5.588,5.577,5.566,5.555,5.544,5.533,5.522,5.511,5.501,5.49,5.479,5.469,5.458,5.447,5.437,5.426,5.415,5.405,5.397],
+  histOpt: [124.715,83.065,55.363,36.938,24.682,16.531,11.109,7.502,5.102,3.506,2.445,1.738,1.268,0.956,0.748,0.609,0.517,0.456,0.415,0.388,0.37,0.358,0.35,0.345,0.341,0.339,0.337,0.336,0.335,0.335,0.335,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334,0.334],
+  weights: [
+    { label: 'Temp x1', val: -0.005 },
+    { label: 'Humid x2', val: 0.009 },
+    { label: 'Moist x3', val: 0.690 },
+    { label: 'Light x4', val: 2.007 },
+    { label: 'EC x5', val: 0.722 }
+  ]
+};
+
+const CODE_SNIPPETS = {
+  gd: `def train_linear_gd(X_data, y_data, alpha=0.05, epochs=300, C_l2=0.0):
+    N_s, D = X_data.shape
+    w, b, mse_hist = np.zeros(D), 0.0, []
+    for _ in range(epochs):
+        y_hat = np.dot(X_data, w) + b
+        error = y_data - y_hat
+        mse_hist.append(np.mean(error ** 2))
+        dl_dw = (-2.0 / N_s) * np.dot(X_data.T, error) + 2.0 * C_l2 * w
+        dl_db = (-2.0 / N_s) * np.sum(error)
+        w -= alpha * dl_dw
+        b -= alpha * dl_db
+    return w, b, mse_hist`,
+  grid: `scaler = StandardScaler()
+X_tr_s = scaler.fit_transform(X_train)
+X_val_s, X_te_s = scaler.transform(X_val), scaler.transform(X_test)
+
+for alpha_cand in [0.005, 0.02, 0.05]:
+    for c_cand in [0.0, 0.001, 0.01]:
+        w_c, b_c, _ = train_linear_gd(X_tr_s, yr_tr, alpha=alpha_cand, epochs=300, C_l2=c_cand)
+        v_mse = mean_squared_error(yr_val, np.dot(X_val_s, w_c) + b_c)`,
+  log: `for c_val in [0.01, 0.1, 1.0, 10.0]:
+    clf = LogisticRegression(C=c_val, random_state=42).fit(X_tr_s, yb_tr)
+    acc = accuracy_score(yb_val, clf.predict(X_val_s))
+# Best C* = 0.1 -> Test Acc = 98.67%, ROC-AUC = 0.9996`
+};
+
+const SPEAKER_NOTES = [
+  "0:00–0:30: Introduce COM405 Midterm Project—replacing rigid greenhouse threshold rules with Linear & Logistic Regression over 5 sensors (N=1,500).",
+  "0:30–1:10: Highlight the massive sensor scale disparity: Light PAR spans 150–850 while Nutrient EC spans only 1.0–2.5. Explain the two targets: Biomass (g/day) and Irrigation (0/1).",
+  "1:10–1:45: Emphasize why linear models shine on edge hardware like ESP32—5 multiplications O(D), full weight explainability, and calibrated water savings.",
+  "1:45–2:30: Walk through the 70/15/15 split and the scaling failure demo: unscaled GD stalls at Val MSE 5.3080 with alpha=1e-7; Z-score scaling unlocks alpha=0.02 and MSE 0.3328.",
+  "2:30–3:10: Briefly point to the 3 core equations (Z-score on train only, convex L2 MSE, Sigmoid) and drag the Sigmoid slider around 0.5.",
+  "3:10–4:00: Show the verified test results: MSE drops to 0.3355 (RMSE 0.579 g/day), Light PAR & EC emerge as top weights, and Logistic hits 98.67% accuracy (AUC 0.9996).",
+  "4:00–4:30: Wrap up with code highlights, Burkov references, and mention that both the .py script and Colab-ready .ipynb are downloadable."
+];
+
+const slides = [...document.querySelectorAll('.slide')];
+const deck = document.getElementById('deck');
+let idx = 0, transMode = 0;
+const transClasses = ['', 'trans-zoom', 'trans-fade'];
+const transNames = ['✨ Parallax', '🔍 Depth', '🌫 Fade'];
+
+function fragsOf(s) { return [...s.querySelectorAll('.frag')]; }
+function updateHUD() {
+  document.getElementById('slide-counter').textContent = `${idx + 1} / ${slides.length}`;
+  document.getElementById('footer-ref').textContent = slides[idx].dataset.ref || '';
+  document.getElementById('progress-bar').style.width = `${((idx + 1) / slides.length) * 100}%`;
+  document.getElementById('notes-text').textContent = SPEAKER_NOTES[idx] || '';
+}
+
+function showSlide(nextIdx, showAllFrags = false) {
+  if (nextIdx < 0 || nextIdx >= slides.length) return;
+  slides.forEach((s, i) => {
+    s.classList.remove('active', 'prev');
+    if (i < nextIdx) s.classList.add('prev');
+    if (i === nextIdx) s.classList.add('active');
+  });
+  idx = nextIdx;
+  const frags = fragsOf(slides[idx]);
+  if (showAllFrags) frags.forEach(f => f.classList.add('visible'));
+  else frags.forEach((f, i) => setTimeout(() => f.classList.add('visible'), 110 + i * 95));
+  updateHUD();
+  triggerSlideAnimations(idx);
+}
+
+function nextStep() {
+  const hidden = fragsOf(slides[idx]).find(f => !f.classList.contains('visible'));
+  if (hidden) hidden.classList.add('visible');
+  else if (idx < slides.length - 1) showSlide(idx + 1, false);
+}
+function prevStep() {
+  if (idx > 0) showSlide(idx - 1, true);
+}
+
+// Timer (Hideable + LocalStorage persisted)
+let secs = 0, timerRunning = false, timerInt = null;
+const timerPill = document.getElementById('timer-pill');
+const showTimerBtn = document.getElementById('show-timer-btn');
+const timerDisp = document.getElementById('timer-display');
+
+function renderTimer() {
+  const m = String(Math.floor(secs / 60)).padStart(2, '0');
+  const s = String(secs % 60).padStart(2, '0');
+  timerDisp.textContent = `${m}:${s}`;
+  timerPill.classList.toggle('warn', secs >= 240 && secs < 300);
+  timerPill.classList.toggle('over', secs >= 300);
+}
+function toggleTimerRun() {
+  timerRunning = !timerRunning;
+  if (timerRunning) timerInt = setInterval(() => { secs++; renderTimer(); }, 1000);
+  else clearInterval(timerInt);
+}
+function setTimerHidden(hide) {
+  timerPill.classList.toggle('hidden', hide);
+  showTimerBtn.classList.toggle('hidden', !hide);
+  try { localStorage.setItem('ml_hide_timer', hide ? '1' : '0'); } catch {}
+}
+if (localStorage.getItem('ml_hide_timer') === '1') setTimerHidden(true);
+
+timerPill.addEventListener('click', (e) => { if (e.target.id !== 'hide-timer-btn') toggleTimerRun(); });
+timerPill.addEventListener('dblclick', () => { secs = 0; renderTimer(); });
+document.getElementById('hide-timer-btn').addEventListener('click', (e) => { e.stopPropagation(); setTimerHidden(true); });
+showTimerBtn.addEventListener('click', () => setTimerHidden(false));
+
+// Overview
+const overview = document.getElementById('overview');
+function toggleOverview() {
+  const open = !overview.classList.contains('open');
+  if (open) {
+    overview.innerHTML = slides.map((s, i) => `
+      <div class="ov-card ${i === idx ? 'current' : ''}" onclick="showSlide(${i}, true); toggleOverview();">
+        <div class="badge" style="margin-bottom:8px;">Slide ${i + 1}</div>
+        <h3>${s.dataset.title}</h3>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px;">${s.dataset.ref || ''}</p>
+      </div>`).join('');
+  }
+  overview.classList.toggle('open', open);
+}
+
+// Theme, Notes, Replay, Fullscreen
+document.getElementById('btn-prev').onclick = prevStep;
+document.getElementById('btn-next').onclick = nextStep;
+document.getElementById('btn-replay').onclick = () => showSlide(idx, false);
+document.getElementById('btn-trans').onclick = () => {
+  document.body.classList.remove(...transClasses.filter(Boolean));
+  transMode = (transMode + 1) % transClasses.length;
+  if (transClasses[transMode]) document.body.classList.add(transClasses[transMode]);
+  document.getElementById('btn-trans').textContent = transNames[transMode];
+};
+document.getElementById('btn-notes').onclick = () => document.getElementById('notes-drawer').classList.toggle('open');
+document.getElementById('close-notes').onclick = () => document.getElementById('notes-drawer').classList.remove('open');
+document.getElementById('btn-overview').onclick = toggleOverview;
+document.getElementById('btn-theme').onclick = () => {
+  const light = document.documentElement.classList.toggle('light');
+  document.getElementById('btn-theme').textContent = light ? '🌙 Dark' : '☀ Light';
+  triggerSlideAnimations(idx);
+};
+document.getElementById('btn-full').onclick = () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+};
+
+document.addEventListener('keydown', (e) => {
+  if (['ArrowRight', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); nextStep(); }
+  else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); prevStep(); }
+  else if (e.key.toLowerCase() === 'n') document.getElementById('notes-drawer').classList.toggle('open');
+  else if (e.key.toLowerCase() === 'o' || e.key.toLowerCase() === 'g' || e.key === 'Escape') toggleOverview();
+  else if (e.key.toLowerCase() === 'l') document.getElementById('btn-theme').click();
+  else if (e.key.toLowerCase() === 'r') showSlide(idx, false);
+  else if (e.key.toLowerCase() === 't') document.getElementById('btn-trans').click();
+  else if (e.key.toLowerCase() === 'm') setTimerHidden(!timerPill.classList.contains('hidden'));
+  else if (e.key.toLowerCase() === 'f') document.getElementById('btn-full').click();
+  else if (e.key.toLowerCase() === 'p') document.body.classList.toggle('print-mode');
+});
+
+// Touch Swipe
+let touchX = 0;
+deck.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+deck.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (dx < -45) nextStep(); else if (dx > 45) prevStep();
+}, { passive: true });
+
+// Code Tabs
+const codeBox = document.getElementById('code-box');
+codeBox.textContent = CODE_SNIPPETS.gd;
+document.querySelectorAll('.code-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.code-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    codeBox.textContent = CODE_SNIPPETS[btn.dataset.tab];
+  });
+});
+
+// Canvas Visualizations
+function drawHero() {
+  const c = document.getElementById('hero-canvas'); if (!c) return;
+  const ctx = c.getContext('2d');
+  c.width = c.offsetWidth; c.height = c.offsetHeight;
+  let t = 0;
+  function frame() {
+    if (idx !== 0) return;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.28)';
+    ctx.lineWidth = 1.5;
+    for (let wave = 0; wave < 3; wave++) {
+      ctx.beginPath();
+      for (let x = 0; x <= c.width; x += 12) {
+        const y = c.height * (0.35 + wave * 0.2) + Math.sin(x * 0.008 + t + wave) * 24;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    t += 0.025;
+    requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+function drawGDContours(canvasId, scaled) {
+  const c = document.getElementById(canvasId); if (!c) return;
+  const ctx = c.getContext('2d'), w = c.width, h = c.height;
+  let step = 0;
+  function frame() {
+    ctx.clearRect(0, 0, w, h);
+    const cx = w * 0.72, cy = h * 0.5;
+    for (let r = 1; r <= 5; r++) {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r * (scaled ? 24 : 52), r * (scaled ? 22 : 11), scaled ? 0 : -0.2, 0, Math.PI * 2);
+      ctx.strokeStyle = scaled ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.28)';
+      ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+    const prog = Math.min(1, step / 55);
+    ctx.beginPath();
+    const sx = w * 0.16, sy = h * 0.25;
+    ctx.moveTo(sx, sy);
+    const pts = 18;
+    for (let i = 1; i <= Math.floor(pts * prog); i++) {
+      const p = i / pts;
+      if (scaled) {
+        ctx.lineTo(sx + (cx - sx) * p, sy + (cy - sy) * Math.pow(p, 0.7));
+      } else {
+        ctx.lineTo(sx + (cx - sx) * 0.22 * p, sy + (cy - sy) * 0.25 * p + Math.sin(i * 1.9) * 14 * (1 - p * 0.3));
+      }
+    }
+    ctx.strokeStyle = scaled ? '#34d399' : '#ef4444'; ctx.lineWidth = 2.5; ctx.stroke();
+    if (step < 55) { step++; requestAnimationFrame(frame); }
+  }
+  frame();
+}
+
+function drawSigmoid(zVal) {
+  const c = document.getElementById('sig-canvas'); if (!c) return;
+  const ctx = c.getContext('2d'), w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+  const pad = 26;
+  ctx.strokeStyle = 'rgba(148,184,173,0.3)'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(pad, h / 2); ctx.lineTo(w - pad, h / 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w / 2, 12); ctx.lineTo(w / 2, h - 18); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.beginPath();
+  for (let px = pad; px <= w - pad; px++) {
+    const z = ((px - pad) / (w - 2 * pad)) * 10 - 5;
+    const p = 1 / (1 + Math.exp(-z));
+    const py = h - 18 - p * (h - 32);
+    if (px === pad) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.strokeStyle = '#10b981'; ctx.lineWidth = 3; ctx.stroke();
+
+  const pSel = 1 / (1 + Math.exp(-zVal));
+  const px = pad + ((zVal + 5) / 10) * (w - 2 * pad);
+  const py = h - 18 - pSel * (h - 32);
+  ctx.fillStyle = pSel >= 0.5 ? '#f59e0b' : '#38bdf8';
+  ctx.beginPath(); ctx.arc(px, py, 6.5, 0, Math.PI * 2); ctx.fill();
+  document.getElementById('sig-readout').textContent =
+    `z = ${zVal.toFixed(2)} → P = ${pSel.toFixed(3)} (${pSel >= 0.5 ? 'Irrigate' : 'Optimal'})`;
+}
+document.getElementById('sig-slider').addEventListener('input', e => drawSigmoid(parseFloat(e.target.value)));
+
+function drawMSEChart() {
+  const c = document.getElementById('mse-chart'); if (!c) return;
+  const ctx = c.getContext('2d'), w = c.width, h = c.height, pad = 28;
+  const raw = MIDTERM_DATA.histRaw, opt = MIDTERM_DATA.histOpt;
+  let k = 2;
+  function frame() {
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(148,184,173,0.22)'; ctx.lineWidth = 1;
+    ctx.strokeRect(pad, 14, w - pad - 12, h - 38);
+    const mapX = i => pad + (i / (raw.length - 1)) * (w - pad - 16);
+    const mapY = v => h - 26 - (Math.min(v, 50) / 50) * (h - 44);
+
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < k; i++) { const x = mapX(i), y = mapY(raw[i]); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    ctx.stroke(); ctx.setLineDash([]);
+
+    ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i < k; i++) { const x = mapX(i), y = mapY(opt[i]); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    ctx.stroke();
+
+    ctx.fillStyle = '#ef4444'; ctx.font = '11px sans-serif'; ctx.fillText('Unscaled (5.40)', w - 102, 34);
+    ctx.fillStyle = '#34d399'; ctx.fillText('Z-Score (0.33)', w - 102, h - 34);
+    if (k < raw.length) { k += 2; requestAnimationFrame(frame); }
+  }
+  frame();
+}
+
+function drawWeightsChart() {
+  const c = document.getElementById('weights-chart'); if (!c) return;
+  const ctx = c.getContext('2d'), w = c.width, h = c.height;
+  const items = MIDTERM_DATA.weights;
+  let prog = 0;
+  function frame() {
+    ctx.clearRect(0, 0, w, h);
+    prog = Math.min(1, prog + 0.05);
+    const rowH = (h - 24) / items.length;
+    items.forEach((it, i) => {
+      const y = 14 + i * rowH;
+      ctx.fillStyle = '#94b8ad'; ctx.font = '11.5px sans-serif';
+      ctx.fillText(it.label, 10, y + 18);
+      const maxBar = w - 145;
+      const barW = Math.max(3, (Math.abs(it.val) / 2.1) * maxBar * prog);
+      ctx.fillStyle = it.val > 1.5 ? '#10b981' : (it.val > 0.3 ? '#38bdf8' : '#64748b');
+      ctx.fillRect(82, y + 6, barW, 16);
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillText(it.val.toFixed(3), 88 + barW, y + 18);
+    });
+    if (prog < 1) requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+function animateCounters() {
+  document.querySelectorAll('.count-up').forEach(el => {
+    const target = parseFloat(el.dataset.target), dec = parseInt(el.dataset.dec, 10);
+    let step = 0, total = 24;
+    const run = () => {
+      step++;
+      el.textContent = (target * (step / total)).toFixed(dec);
+      if (step < total) requestAnimationFrame(run);
+      else el.textContent = target.toFixed(dec);
+    };
+    run();
+  });
+}
+
+function triggerSlideAnimations(sIdx) {
+  if (sIdx === 0) drawHero();
+  if (sIdx === 3) { drawGDContours('gd-unscaled', false); drawGDContours('gd-scaled', true); }
+  if (sIdx === 4) drawSigmoid(parseFloat(document.getElementById('sig-slider').value));
+  if (sIdx === 5) { drawMSEChart(); drawWeightsChart(); animateCounters(); }
+}
+
+updateHUD();
+triggerSlideAnimations(0);
+</script>
+</body>
+</html>

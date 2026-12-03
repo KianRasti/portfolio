@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Final Project — Non-Linear Multi-Class Plant Stress Diagnosis (MLP) | Kian Rasti</title>
+<style>
+  :root {
+    --bg: #081320;
+    --bg-2: #0d1d31;
+    --surface: rgba(15, 32, 53, 0.88);
+    --surface-solid: #0f2035;
+    --border: rgba(56, 189, 248, 0.22);
+    --text: #f0f9ff;
+    --muted: #93b4cc;
+    --c0: #10b981; /* Healthy */
+    --c1: #f59e0b; /* Water/Heat Stress */
+    --c2: #a855f7; /* Nutrient Imbalance */
+    --accent: #38bdf8;
+    --accent-2: #7dd3fc;
+    --coral: #ef4444;
+    --shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
+    --code-bg: #050d17;
+    --math-bg: rgba(8, 19, 32, 0.74);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html.light {
+    --bg: #f3f7fc;
+    --bg-2: #e6eef8;
+    --surface: rgba(255, 255, 255, 0.94);
+    --surface-solid: #ffffff;
+    --border: rgba(2, 132, 199, 0.22);
+    --text: #0b1e33;
+    --muted: #466380;
+    --c0: #059669;
+    --c1: #d97706;
+    --c2: #7e22ce;
+    --accent: #0284c7;
+    --accent-2: #0369a1;
+    --coral: #dc2626;
+    --shadow: 0 14px 36px rgba(11, 30, 51, 0.10);
+    --code-bg: #0d1d31;
+    --math-bg: rgba(240, 249, 255, 0.90);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background 300ms ease, color 300ms ease;
+  }
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      radial-gradient(circle at 16% 22%, rgba(168, 85, 247, 0.14), transparent 42%),
+      radial-gradient(circle at 84% 76%, rgba(16, 185, 129, 0.12), transparent 42%),
+      linear-gradient(rgba(56, 189, 248, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.035) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+  }
+
+  /* HUD */
+  .hud {
+    position: fixed; top: 12px; left: 18px; right: 18px; z-index: 50;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    pointer-events: none;
+  }
+  .hud-group { display: flex; align-items: center; gap: 8px; pointer-events: auto; flex-wrap: wrap; }
+  .pill-btn, .timer-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    backdrop-filter: blur(10px); cursor: pointer; text-decoration: none;
+    transition: transform 180ms var(--ease), border-color 180ms ease, background 180ms ease;
+  }
+  .pill-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+  .pill-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .timer-pill { font-variant-numeric: tabular-nums; }
+  .timer-pill.warn { border-color: var(--c1); color: var(--c1); }
+  .timer-pill.over { border-color: var(--coral); color: var(--coral); }
+  .timer-pill.hidden { display: none !important; }
+  .timer-hide-btn {
+    background: transparent; border: none; color: var(--muted); cursor: pointer;
+    font-size: 13px; line-height: 1; padding: 0 2px; margin-left: 2px;
+  }
+  .timer-hide-btn:hover { color: var(--coral); }
+  #show-timer-btn.hidden { display: none !important; }
+
+  /* Deck Stage */
+  .deck { position: relative; z-index: 1; width: 100vw; height: 100vh; perspective: 1400px; overflow: hidden; }
+  .slide {
+    position: absolute; inset: 0; padding: 58px 44px 48px;
+    display: flex; flex-direction: column; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transform: translate3d(6%, 0, 0) scale(0.97);
+    transition: transform 520ms var(--ease), opacity 420ms ease;
+    will-change: transform, opacity;
+  }
+  .slide.active { opacity: 1; pointer-events: auto; transform: translate3d(0, 0, 0) scale(1); z-index: 2; }
+  .slide.prev { opacity: 0; transform: translate3d(-6%, 0, 0) scale(0.97); }
+  body.trans-zoom .slide { transform: scale(0.90); }
+  body.trans-zoom .slide.active { transform: scale(1); }
+  body.trans-zoom .slide.prev { transform: scale(1.07); }
+  body.trans-fade .slide, body.trans-fade .slide.prev { transform: none; }
+
+  .slide-inner {
+    width: 100%; max-width: 1240px; margin: 0 auto;
+    display: flex; flex-direction: column; gap: 13px;
+    max-height: calc(100vh - 110px);
+  }
+
+  /* Typography */
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--accent-2);
+  }
+  .eyebrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c2); box-shadow: 0 0 10px var(--c2); }
+  h1 { font-size: clamp(1.85rem, 3.5vw, 3.1rem); line-height: 1.12; font-weight: 800; letter-spacing: -0.02em; }
+  h2 { font-size: clamp(1.32rem, 2.2vw, 2.0rem); line-height: 1.18; font-weight: 750; letter-spacing: -0.015em; }
+  h3 { font-size: clamp(0.95rem, 1.22vw, 1.1rem); font-weight: 700; }
+  .lead { font-size: clamp(0.9rem, 1.2vw, 1.05rem); color: var(--muted); line-height: 1.46; }
+  .grad {
+    background: linear-gradient(120deg, var(--accent-2), var(--c2), var(--c0));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  /* Cards & Grids */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow);
+    backdrop-filter: blur(10px);
+  }
+  .badge {
+    display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgba(56, 189, 248, 0.16); color: var(--accent-2); border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+  .badge.c0 { background: rgba(16, 185, 129, 0.16); color: var(--c0); border-color: rgba(16, 185, 129, 0.35); }
+  .badge.c1 { background: rgba(245, 158, 11, 0.16); color: var(--c1); border-color: rgba(245, 158, 11, 0.35); }
+  .badge.c2 { background: rgba(168, 85, 247, 0.16); color: var(--c2); border-color: rgba(168, 85, 247, 0.35); }
+  .badge.coral { background: rgba(239, 68, 68, 0.16); color: var(--coral); border-color: rgba(239, 68, 68, 0.35); }
+
+  /* Fragments */
+  .frag { opacity: 0; transform: translate3d(0, 14px, 0); transition: opacity 380ms ease, transform 420ms var(--ease); }
+  .frag.visible { opacity: 1; transform: translate3d(0, 0, 0); }
+
+  /* Animated Bars */
+  .bar-track { width: 100%; height: 11px; border-radius: 999px; background: rgba(147, 180, 204, 0.16); overflow: hidden; margin-top: 6px; }
+  .bar-fill { height: 100%; border-radius: 999px; transform-origin: left center; transform: scaleX(0); transition: transform 900ms var(--ease); }
+  .slide.active .bar-fill.go { transform: scaleX(1); }
+
+  /* Math */
+  .math-box {
+    background: var(--math-bg); border: 1px solid var(--border);
+    border-radius: 11px; padding: 8px 11px; margin: 5px 0;
+    font-family: 'Cambria Math', 'Times New Roman', Georgia, serif;
+    font-size: clamp(0.84rem, 1.05vw, 0.98rem); line-height: 1.5;
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px;
+  }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; font-size: 0.86em; line-height: 1.1; }
+  .frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 4px 2px; }
+  .frac > span:last-child { padding: 2px 4px 0; }
+  .sym { font-style: italic; }
+
+  .split-bar { display: flex; width: 100%; height: 32px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); font-size: 12px; font-weight: 700; }
+  .split-seg { display: flex; align-items: center; justify-content: center; color: #fff; }
+
+  /* Tables & Code */
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { color: var(--accent-2); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .code-tabs { display: flex; gap: 6px; margin-bottom: 7px; flex-wrap: wrap; }
+  .code-tab { padding: 4px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; background: rgba(56, 189, 248, 0.12); color: var(--muted); border: 1px solid transparent; }
+  .code-tab.active { background: var(--accent); color: #fff; }
+  pre.code-view {
+    background: var(--code-bg); color: #e0f2fe; border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 13px; font-family: 'Cascadia Code', Consolas, monospace;
+    font-size: 11.2px; line-height: 1.42; overflow: hidden; white-space: pre-wrap;
+  }
+
+  /* 3x3 Confusion Matrix */
+  .cm3 { display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 5px; align-items: center; text-align: center; font-size: 11.5px; }
+  .cm3-cell { padding: 10px 6px; border-radius: 9px; font-weight: 800; font-size: 15px; border: 1px solid var(--border); }
+
+  /* Footer & Progress */
+  .slide-footer { position: fixed; bottom: 12px; left: 22px; right: 22px; z-index: 40; display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--muted); pointer-events: none; }
+  .progress-bar { position: fixed; bottom: 0; left: 0; height: 4px; z-index: 60; background: linear-gradient(90deg, var(--c0), var(--accent), var(--c2)); transition: width 360ms var(--ease); }
+
+  .notes-drawer {
+    position: fixed; bottom: 38px; left: 50%; transform: translateX(-50%) translateY(120%);
+    width: min(820px, 92vw); z-index: 70; background: var(--surface-solid); border: 1px solid var(--accent);
+    border-radius: 16px; padding: 14px 18px; box-shadow: var(--shadow); transition: transform 280ms var(--ease);
+  }
+  .notes-drawer.open { transform: translateX(-50%) translateY(0); }
+  .overview {
+    position: fixed; inset: 0; z-index: 80; background: rgba(5, 13, 23, 0.92); backdrop-filter: blur(12px);
+    padding: 64px 36px 36px; display: none; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; overflow-y: auto;
+  }
+  .overview.open { display: grid; }
+  .ov-card { background: var(--surface-solid); border: 1px solid var(--border); border-radius: 14px; padding: 16px; cursor: pointer; transition: transform 180ms ease; color: var(--text); }
+  .ov-card:hover { transform: translateY(-3px); border-color: var(--accent); }
+  .ov-card.current { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
+  body.print-mode, body.print-mode .deck { overflow: visible !important; height: auto !important; }
+  body.print-mode .slide { position: relative !important; opacity: 1 !important; transform: none !important; page-break-after: always; min-height: 100vh; }
+  body.print-mode .frag { opacity: 1 !important; transform: none !important; }
+  body.print-mode .hud, body.print-mode .progress-bar { display: none !important; }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<header class="hud">
+  <div class="hud-group">
+    <a class="pill-btn" href="./index.html" title="Back to ML Projects Hub">← Hub</a>
+    <span class="pill-btn" style="cursor:default;">COM405 • Final</span>
+    <span class="pill-btn" id="slide-counter" style="cursor:default;">1 / 7</span>
+  </div>
+  <div class="hud-group">
+    <div class="timer-pill" id="timer-pill" title="Click: Start/Pause • Double-click: Reset">
+      <span>⏱</span>
+      <span id="timer-display">00:00</span>
+      <span style="opacity:0.65;font-weight:500;">/ 05:00</span>
+      <button class="timer-hide-btn" id="hide-timer-btn" title="Hide timer (M)">✕</button>
+    </div>
+    <button class="pill-btn hidden" id="show-timer-btn" title="Show timer (M)">⏱ Timer</button>
+    <button class="pill-btn" id="btn-prev" title="Previous (←)">◀</button>
+    <button class="pill-btn" id="btn-next" title="Next (→ / Space)">▶</button>
+    <button class="pill-btn" id="btn-replay" title="Replay slide animations (R)">↻ Replay</button>
+    <button class="pill-btn" id="btn-trans" title="Switch transition (T)">✨ Parallax</button>
+    <button class="pill-btn" id="btn-notes" title="Speaker Notes (N)">📝 Notes</button>
+    <button class="pill-btn" id="btn-overview" title="Slide Grid (O)">⊞ Grid</button>
+    <button class="pill-btn" id="btn-theme" title="Dark / Light Projector Mode (L)">☀ Light</button>
+    <button class="pill-btn" id="btn-full" title="Fullscreen (F)">⛶</button>
+  </div>
+</header>
+
+<main class="deck" id="deck">
+
+  <!-- SLIDE 1: TITLE -->
+  <section class="slide active" data-title="Title &amp; Neural Canvas" data-ref="Burkov Ch. 6 &amp; 8 • COM405 Final">
+    <div class="slide-inner" style="position:relative;">
+      <canvas id="nn-hero" style="position:absolute;inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);z-index:-1;opacity:0.55;pointer-events:none;"></canvas>
+      <div class="eyebrow"><span class="dot"></span><span>MACHINE LEARNING (COM405) • FINAL PROJECT</span></div>
+      <h1>Non-Linear Multi-Class <span class="grad">Plant Stress Diagnosis</span> Using a Feed-Forward Neural Network (MLP)</h1>
+      <p class="lead" style="max-width:880px;">
+        Overcoming linear hyperplane underfitting on coupled heat–moisture stress and two-sided nutrient toxicity bands using a <strong>3-Layer ReLU + Softmax MLP (32, 16)</strong> with L2 weight decay and early stopping.
+      </p>
+
+      <div class="grid-3" style="margin-top:6px;">
+        <div class="card">
+          <span class="badge">Presenter &amp; Creator</span>
+          <h3 style="margin-top:8px;">Kian Rasti</h3>
+          <p class="lead" style="font-size:13px;">Student ID: <strong>240417696</strong> • Order <strong>#13</strong></p>
+        </div>
+        <div class="card">
+          <span class="badge c0">3-Class Triage</span>
+          <h3 style="margin-top:8px;">977 / 338 / 185</h3>
+          <p class="lead" style="font-size:13px;"><span style="color:var(--c0);">● Healthy</span> • <span style="color:var(--c1);">● Water/Heat</span> • <span style="color:var(--c2);">● Nutrient</span></p>
+        </div>
+        <div class="card">
+          <span class="badge c2">Optimal Architecture</span>
+          <h3 style="margin-top:8px;">5 → 32 → 16 → 3</h3>
+          <p class="lead" style="font-size:13px;">Test Acc: <strong>93.78%</strong> vs Linear <strong>77.33%</strong></p>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 16px;">
+        <span style="font-size:13px;">Script: <code>final_greenhouse_mlp.py</code> • Hosted at <strong>kian.kitech.info/ml-projects</strong></span>
+        <span style="font-size:12px;color:var(--muted);">Controls: <strong>Space / →</strong> Next • <strong>N</strong> Notes • <strong>M</strong> Hide/Show Timer • <strong>L</strong> Light Mode</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: STEP 1 WHY LINEAR MODELS FAIL -->
+  <section class="slide" data-title="Step 1: Non-Linear Stress" data-ref="Coupled Moisture-Heat &amp; Two-Sided EC">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEP 1 • PROBLEM DEFINITION: WHY LINEAR HYPERPLANES FAIL</span></div>
+      <h2>Two Non-Linear Failure Modes in Real Greenhouse Telemetry</h2>
+
+      <div class="grid-2" style="align-items:stretch;">
+        <div class="card frag">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span class="badge c1">Class 1 • Water / Heat Stress</span>
+            <span style="font-size:11.5px;color:var(--muted);">Coupled Diagonal Region</span>
+          </div>
+          <p class="lead" style="font-size:12.5px;margin-bottom:8px;">Triggered by <code>(moist &lt; 36 &amp; temp &gt; 25)</code> OR <code>moist &lt; 26</code> OR <code>temp &gt; 31</code>.</p>
+          <canvas id="scatter-wh" width="480" height="225" style="width:100%;height:210px;border-radius:10px;background:rgba(0,0,0,0.24);"></canvas>
+        </div>
+
+        <div class="card frag">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span class="badge c2">Class 2 • Nutrient Imbalance</span>
+            <span style="font-size:11.5px;color:var(--muted);">Two Disconnected Bands</span>
+          </div>
+          <p class="lead" style="font-size:12.5px;margin-bottom:8px;">Starvation (<code>EC &lt; 1.15</code>) OR toxicity (<code>EC &gt; 2.45</code>) surround Healthy—a flat line gets <strong>0% recall</strong>!</p>
+          <canvas id="scatter-ec" width="480" height="225" style="width:100%;height:210px;border-radius:10px;background:rgba(0,0,0,0.24);"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: STEPS 2 & 3 AIMS & TRIAGE BENEFITS -->
+  <section class="slide" data-title="Steps 2 &amp; 3: Aims &amp; Triage" data-ref="Root-Cause Triage • Overfitting Protection">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEPS 2 &amp; 3 • AIMS &amp; ACTIONABLE ROOT-CAUSE TRIAGE</span></div>
+      <h2>From Generic Alarms to Targeted Greenhouse Automation</h2>
+
+      <div class="grid-3">
+        <div class="card frag" style="border-top:4px solid var(--c0);">
+          <span class="badge c0">Class 0 • 977 samples</span>
+          <h3 style="margin:8px 0 4px;">Healthy Crop State</h3>
+          <p class="lead" style="font-size:13px;">Balanced moisture, temperature, and EC band [1.15, 2.45]. Action: <strong>Maintain nominal schedule</strong>.</p>
+        </div>
+        <div class="card frag" style="border-top:4px solid var(--c1);">
+          <span class="badge c1">Class 1 • 338 samples</span>
+          <h3 style="margin:8px 0 4px;">Water / Heat Stress</h3>
+          <p class="lead" style="font-size:13px;">Coupled thermal &amp; drought stress. Action: <strong>Trigger misting, shading &amp; cooling fans</strong>.</p>
+        </div>
+        <div class="card frag" style="border-top:4px solid var(--c2);">
+          <span class="badge c2">Class 2 • 185 samples</span>
+          <h3 style="margin:8px 0 4px;">Nutrient Imbalance</h3>
+          <p class="lead" style="font-size:13px;">Two-sided EC starvation or root burn. Action: <strong>Trigger reservoir dosing or dilution</strong>.</p>
+        </div>
+      </div>
+
+      <div class="grid-2 frag" style="margin-top:4px;">
+        <div class="card">
+          <span class="badge">Automatic Feature Composition</span>
+          <h3 style="margin:6px 0 4px;">No Manual Polynomial Engineering</h3>
+          <p class="lead" style="font-size:13px;">Hidden ReLU neurons automatically learn compound interactions (heat × dryness and two-sided EC bounds) directly from standardized sensors.</p>
+        </div>
+        <div class="card">
+          <span class="badge c2">Overfitting Protection</span>
+          <h3 style="margin:6px 0 4px;">L2 Weight Decay + Early Stopping</h3>
+          <p class="lead" style="font-size:13px;">Combines Frobenius L2 penalty (α = 0.01) with validation-monitored early stopping so noisy sensor spikes aren't memorized.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: STEP 4 ROUTE & CAPACITY PROGRESSION -->
+  <section class="slide" data-title="Step 4: Route &amp; Capacity" data-ref="Burkov Sec. 5.3, 5.7, 7.2, 8.3, 8.4">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEP 4 • ENGINEERING ROUTE &amp; MODEL CAPACITY PROGRESSION</span></div>
+      <h2>Empirical Proof: Why Hidden Width &amp; Depth Matter</h2>
+
+      <div class="card frag" style="padding:10px 14px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;">
+          <span>Stratified Three-Set Split (Burkov Sec. 5.3) — Preserves 65% / 23% / 12% Class Proportions</span>
+          <span style="color:var(--accent-2);">stratify=y, random_state=42</span>
+        </div>
+        <div class="split-bar">
+          <div class="split-seg" style="width:70%;background:#0284c7;">70% Train (1,050)</div>
+          <div class="split-seg" style="width:15%;background:#7e22ce;">15% Val (225)</div>
+          <div class="split-seg" style="width:15%;background:#059669;">15% Test (225)</div>
+        </div>
+      </div>
+
+      <div class="card frag" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;">
+            <span>1. Linear Softmax Baseline (Underfitting / High Bias)</span>
+            <span style="color:var(--coral);">Val 78.67% • Test 77.33% • Nutrient Recall: 0.0%</span>
+          </div>
+          <div class="bar-track" style="height:14px;"><div class="bar-fill go" style="width:77.33%;background:var(--coral);"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;">
+            <span>2. Small 1-Layer MLP (8,) — Limited Hidden Capacity</span>
+            <span style="color:var(--c1);">Val 82.22%</span>
+          </div>
+          <div class="bar-track" style="height:14px;"><div class="bar-fill go" style="width:82.22%;background:var(--c1);"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;">
+            <span>3. Tuned 3-Layer MLP (32, 16) + L2 α=0.01 + Early Stopping</span>
+            <span style="color:var(--c0);">Val 92.00% • Test 93.78% • Macro F1: 0.92</span>
+          </div>
+          <div class="bar-track" style="height:14px;"><div class="bar-fill go" style="width:93.78%;background:linear-gradient(90deg,var(--accent),var(--c0));"></div></div>
+        </div>
+      </div>
+
+      <div class="card frag" style="padding:10px 14px;font-size:12.5px;color:var(--muted);">
+        Grid search swept <code>architectures ∈ {(8,), (32, 16), (64, 32)}</code> × <code>alpha ∈ {0.001, 0.01, 0.1}</code> on Validation, then evaluated <code>(32, 16), α=0.01</code> once on Test.
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: STEP 5 NEURAL ARCHITECTURE & MATH -->
+  <section class="slide" data-title="Step 5: MLP Architecture &amp; Math" data-ref="Burkov Sec. 6.1, 6.1.2, 6.2, 6.2.2, 8.4">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEP 5 • MATHEMATICAL FORMULATION &amp; NEURAL MECHANICS</span></div>
+      <h2>Nested ReLU Layers, Softmax Output &amp; Early Stopping</h2>
+
+      <div class="card frag" style="padding:10px 14px;">
+        <svg id="arch-svg" viewBox="0 0 920 150" style="width:100%;height:132px;">
+          <defs>
+            <linearGradient id="pulseGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#38bdf8"/>
+              <stop offset="50%" stop-color="#a855f7"/>
+              <stop offset="100%" stop-color="#10b981"/>
+            </linearGradient>
+          </defs>
+          <g stroke="url(#pulseGrad)" stroke-opacity="0.35" stroke-width="1.5">
+            <line x1="120" y1="35" x2="340" y2="25"/><line x1="120" y1="75" x2="340" y2="75"/><line x1="120" y1="115" x2="340" y2="125"/>
+            <line x1="120" y1="35" x2="340" y2="125"/><line x1="120" y1="115" x2="340" y2="25"/>
+            <line x1="390" y1="25" x2="590" y2="40"/><line x1="390" y1="75" x2="590" y2="75"/><line x1="390" y1="125" x2="590" y2="110"/>
+            <line x1="640" y1="40" x2="800" y2="35"/><line x1="640" y1="75" x2="800" y2="75"/><line x1="640" y1="110" x2="800" y2="115"/>
+          </g>
+          <rect x="45" y="16" width="110" height="118" rx="12" fill="rgba(56,189,248,0.16)" stroke="#38bdf8"/>
+          <text x="100" y="68" fill="currentColor" font-size="13" font-weight="700" text-anchor="middle">Input x ∈ ℝ⁵</text>
+          <text x="100" y="88" fill="#93b4cc" font-size="11" text-anchor="middle">Z-Score Scaled</text>
+
+          <rect x="310" y="16" width="130" height="118" rx="12" fill="rgba(168,85,247,0.16)" stroke="#a855f7"/>
+          <text x="375" y="64" fill="currentColor" font-size="13" font-weight="700" text-anchor="middle">Hidden 1 (32)</text>
+          <text x="375" y="84" fill="#c084fc" font-size="11" text-anchor="middle">W₁ ∈ ℝ³²ˣ⁵ • ReLU</text>
+
+          <rect x="550" y="16" width="130" height="118" rx="12" fill="rgba(168,85,247,0.16)" stroke="#a855f7"/>
+          <text x="615" y="64" fill="currentColor" font-size="13" font-weight="700" text-anchor="middle">Hidden 2 (16)</text>
+          <text x="615" y="84" fill="#c084fc" font-size="11" text-anchor="middle">W₂ ∈ ℝ¹⁶ˣ³² • ReLU</text>
+
+          <rect x="765" y="16" width="115" height="118" rx="12" fill="rgba(16,185,129,0.18)" stroke="#10b981"/>
+          <text x="822" y="64" fill="currentColor" font-size="13" font-weight="700" text-anchor="middle">Output (3)</text>
+          <text x="822" y="84" fill="#34d399" font-size="11" text-anchor="middle">W₃ ∈ ℝ³ˣ¹⁶ • Softmax</text>
+        </svg>
+      </div>
+
+      <div class="grid-3">
+        <div class="card frag">
+          <span class="badge c2">ReLU Activation (Sec. 6.1.2)</span>
+          <div class="math-box">relu(z) = max(0, z)</div>
+          <p class="lead" style="font-size:12px;">Prevents algebraic collapse into a linear model and keeps gradient = 1 for z &gt; 0 (no vanishing gradients).</p>
+        </div>
+        <div class="card frag">
+          <span class="badge c0">Softmax Output (Sec. 6.2.2)</span>
+          <div class="math-box">σ<sup>(j)</sup>(z) = <div class="frac"><span>exp(z<sup>(j)</sup>)</span><span>∑<sub>k=1..3</sub> exp(z<sup>(k)</sup>)</span></div></div>
+          <p class="lead" style="font-size:12px;">Produces calibrated posterior probabilities summing to 1 across Healthy, Water/Heat, and Nutrient classes.</p>
+        </div>
+        <div class="card frag">
+          <span class="badge">Cross-Entropy + L2 (Sec. 5.5, 8.4)</span>
+          <div class="math-box">−<div class="frac"><span>1</span><span>N</span></div>∑∑ y<sub>i,c</sub> ln ŷ<sub>i,c</sub> + α∑‖W<sub>l</sub>‖<sub>F</sub>²</div>
+          <p class="lead" style="font-size:12px;">Minimized with Adam + 15% validation early stopping (halted at <strong>epoch 84</strong>).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: STEP 6 VERIFIED TEST RESULTS -->
+  <section class="slide" data-title="Step 6: Verified Test Results" data-ref="Exact Output • final_greenhouse_mlp.py">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>STEP 6 • VERIFIED TEST RESULTS (REAL PYTHON EXECUTION)</span></div>
+      <h2>93.78% Test Accuracy &amp; Nutrient Recall Jump: 0% → 82.1%</h2>
+
+      <div class="grid-3" style="align-items:stretch;">
+        <div class="card frag">
+          <h3 style="font-size:13.5px;margin-bottom:6px;">MLP (32, 16) Loss Curve (84 Epochs)</h3>
+          <canvas id="mlp-loss" width="380" height="205" style="width:100%;height:195px;border-radius:10px;background:rgba(0,0,0,0.24);"></canvas>
+        </div>
+
+        <div class="card frag" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <h3 style="font-size:13.5px;">3×3 Test Confusion Matrix (N = 225)</h3>
+          <div class="cm3" style="margin:6px 0;">
+            <div></div><div style="color:var(--c0);font-weight:700;">P:0</div><div style="color:var(--c1);font-weight:700;">P:1</div><div style="color:var(--c2);font-weight:700;">P:2</div>
+            <div style="color:var(--c0);font-weight:700;">T:0</div>
+            <div class="cm3-cell" style="background:rgba(16,185,129,0.28);color:var(--c0);">141</div>
+            <div class="cm3-cell">5</div>
+            <div class="cm3-cell">1</div>
+            <div style="color:var(--c1);font-weight:700;">T:1</div>
+            <div class="cm3-cell">3</div>
+            <div class="cm3-cell" style="background:rgba(245,158,11,0.28);color:var(--c1);">47</div>
+            <div class="cm3-cell">0</div>
+            <div style="color:var(--c2);font-weight:700;">T:2</div>
+            <div class="cm3-cell">5</div>
+            <div class="cm3-cell">0</div>
+            <div class="cm3-cell" style="background:rgba(168,85,247,0.28);color:var(--c2);">23</div>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);text-align:center;">211 / 225 correct • Zero confusion between Stress 1 &amp; 2</div>
+        </div>
+
+        <div class="card frag" style="display:flex;flex-direction:column;justify-content:space-between;">
+          <h3 style="font-size:13.5px;">Per-Class Test F1 &amp; Recall</h3>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Healthy (0) — n=147</span><strong>F1 0.95 • Rec 0.96</strong></div>
+            <div class="bar-track"><div class="bar-fill go" style="width:95.3%;background:var(--c0);"></div></div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Water/Heat (1) — n=50</span><strong>F1 0.92 • Rec 0.94</strong></div>
+            <div class="bar-track"><div class="bar-fill go" style="width:92.2%;background:var(--c1);"></div></div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;"><span>Nutrient (2) — n=28</span><strong>F1 0.88 • Rec 0.82</strong></div>
+            <div class="bar-track"><div class="bar-fill go" style="width:88.5%;background:var(--c2);"></div></div>
+          </div>
+          <div style="padding-top:6px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:12.5px;">
+            <span>Test Acc: <strong style="color:var(--c0);">93.78%</strong></span>
+            <span>Macro F1: <strong>0.92</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: CODE, BENCHMARKS, BRIDGE & REFERENCES -->
+  <section class="slide" data-title="Code, Bridge &amp; References" data-ref="Burkov 2019 • Kian Rasti (240417696)">
+    <div class="slide-inner">
+      <div class="eyebrow"><span class="dot"></span><span>CODE HIGHLIGHTS, MIDTERM-TO-FINAL ARC &amp; REFERENCES</span></div>
+      <h2>Complete Greenhouse ML Arc &amp; Reproducible Artifacts</h2>
+
+      <div class="grid-2" style="align-items:start;">
+        <div class="card frag">
+          <div class="code-tabs">
+            <button class="code-tab active" data-tab="data">3-Class Rules</button>
+            <button class="code-tab" data-tab="mlp">MLP Grid Search</button>
+            <button class="code-tab" data-tab="eval">Evaluation</button>
+          </div>
+          <pre class="code-view" id="code-box"></pre>
+        </div>
+
+        <div class="card frag">
+          <h3 style="margin-bottom:6px;">Midterm vs. Final Summary</h3>
+          <table>
+            <thead><tr><th>Model / Metric</th><th>Expected</th><th>Verified Output</th></tr></thead>
+            <tbody>
+              <tr><td>Linear Softmax</td><td>Underfits (~76%)</td><td style="color:var(--coral);">77.33% (0% Nutrient rec)</td></tr>
+              <tr><td>Small MLP (8,)</td><td>Limited capacity</td><td style="color:var(--c1);">82.22% Val Acc</td></tr>
+              <tr><td>Tuned MLP (32,16)</td><td>High non-linear acc</td><td style="color:var(--c0);font-weight:700;">93.78% Test (F1 0.92)</td></tr>
+              <tr><td>Midterm → Final</td><td>Linear O(D) → ANN</td><td>Edge Trigger → Deep Triage</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2 frag">
+        <div class="card" style="padding:11px 14px;">
+          <h3 style="font-size:13px;margin-bottom:4px;">Creator &amp; Academic References</h3>
+          <p style="font-size:12px;color:var(--muted);line-height:1.45;">
+            <strong>Creator:</strong> Kian Rasti (ID: <code>240417696</code>) • COM405 Machine Learning • Order #13.<br>
+            <strong>Reference:</strong> A. Burkov, <em>The Hundred-Page Machine Learning Book</em> (2019) — Sec. 5.1.4, 5.3, 5.5, 5.7, 6.1, 6.1.2, 6.2, 6.2.2, 7.2, 8.3, 8.4. Software: <code>numpy</code>, <code>scikit-learn</code>, <code>matplotlib</code>.
+          </p>
+        </div>
+        <div class="card" style="padding:11px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <a class="pill-btn active" href="./final_greenhouse_mlp.py" download>⬇ Download .py</a>
+          <a class="pill-btn" href="./final_greenhouse_mlp.ipynb" download>⬇ Notebook .ipynb</a>
+          <a class="pill-btn" href="https://colab.research.google.com/github/KianRasti/portfolio/blob/main/public/ml-projects/final_greenhouse_mlp.ipynb" target="_blank" rel="noopener">▶ Google Colab</a>
+          <a class="pill-btn" href="./final_results.png" target="_blank">🖼 PNG Figure</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<aside class="notes-drawer" id="notes-drawer">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+    <strong style="font-size:12px;color:var(--accent-2);text-transform:uppercase;letter-spacing:0.06em;">Speaker Notes (3–5 Min Pacing)</strong>
+    <button class="pill-btn" id="close-notes" style="padding:2px 8px;font-size:11px;">✕</button>
+  </div>
+  <p id="notes-text" style="font-size:13.5px;line-height:1.5;color:var(--text);"></p>
+</aside>
+
+<div class="overview" id="overview"></div>
+
+<footer class="slide-footer">
+  <span>Kian Rasti (240417696) • COM405 Machine Learning • Order #13</span>
+  <span id="footer-ref">Burkov Ch. 6 &amp; 8 • COM405 Final</span>
+</footer>
+<div class="progress-bar" id="progress-bar"></div>
+
+<script>
+const SCATTER_PTS = [[26.24,69.12,1.714,0],[27.45,23.17,1.293,1],[16.24,41.55,2.074,0],[22.98,39.69,1.81,0],[21.3,42.86,1.846,0],[18.51,27.12,1.94,0],[22.65,59.38,2.318,0],[25.46,56.77,1.481,0],[22.61,70.02,1.264,0],[27.66,44.79,1.453,0],[30.92,69.64,1.524,0],[24.41,50.15,1.417,0],[28.12,57.79,1.601,0],[22.53,69.47,1.675,0],[17.63,74.9,0.915,2],[24.79,39.51,1.972,0],[23.13,63.7,1.583,0],[19.91,35.96,2.135,0],[21.73,30.87,2.737,2],[20.48,30.26,2.116,0],[24.83,21.0,0.661,1],[25.13,78.48,2.338,0],[26.13,22.36,1.502,1],[28.34,38.39,1.719,0],[23.65,36.29,1.325,0],[36.24,68.34,1.711,1],[26.13,40.25,1.362,0],[18.39,46.53,2.272,0],[25.61,65.61,1.814,0],[26.31,23.4,1.56,1],[27.42,73.74,1.807,0],[27.09,60.39,1.51,0],[27.06,36.24,1.972,0],[14.89,59.57,1.715,0],[27.9,45.65,1.63,0],[28.13,53.37,0.651,2],[26.0,37.64,1.377,0],[18.38,78.75,1.965,0],[29.23,60.95,2.738,2],[22.27,34.0,2.412,0],[23.32,70.97,1.721,0],[25.61,20.82,2.42,1],[21.48,30.48,1.154,0],[26.46,53.84,1.511,0],[24.09,44.4,1.576,0],[20.32,67.53,2.365,0],[26.83,33.07,1.329,1],[22.55,53.39,1.702,0],[21.88,26.21,1.452,0],[30.64,41.4,1.608,0],[25.45,50.87,1.455,0],[22.19,25.7,1.776,1],[30.53,72.42,2.061,0],[20.22,60.93,1.004,2],[32.44,62.04,1.245,1],[29.31,21.54,1.567,1],[21.3,77.81,1.657,0],[24.54,26.33,2.114,0],[20.63,49.89,2.114,0],[28.37,63.81,2.674,2],[18.68,41.52,1.672,0],[17.79,39.88,1.693,0],[18.13,35.05,3.016,2],[28.3,50.36,2.108,0],[18.61,73.0,2.339,0],[26.76,68.82,1.694,0],[30.15,54.9,2.45,0],[23.42,32.53,2.124,0],[19.13,68.18,1.588,0],[30.85,28.61,1.665,1],[17.71,69.71,1.504,0],[20.26,76.45,1.39,0],[26.25,44.33,0.718,2],[26.57,77.03,1.425,0],[26.87,46.39,2.003,0],[22.27,32.98,0.665,2],[20.41,53.28,1.394,0],[29.26,52.47,2.159,0],[22.11,56.26,1.837,0],[14.83,29.8,1.365,0],[23.01,49.0,1.089,2],[25.52,54.43,2.022,0],[27.74,31.12,1.478,1],[21.7,24.63,2.724,1],[27.91,79.37,2.183,0],[30.73,20.25,0.831,1],[24.49,40.12,1.351,0],[30.05,43.59,1.818,0],[30.88,75.35,1.877,0],[18.2,72.46,1.376,0],[22.77,67.95,1.423,0],[22.79,71.99,2.78,2],[23.35,51.18,1.676,0],[30.77,72.78,1.609,0],[17.67,45.1,2.169,0],[18.92,54.22,1.613,0],[27.2,35.67,1.637,1],[22.61,27.99,2.069,0],[20.83,49.77,1.424,0],[24.95,25.49,2.568,1],[24.68,21.35,1.944,1],[24.77,64.99,1.919,0],[19.6,38.38,2.132,0],[31.49,30.31,1.29,1],[20.73,58.96,1.473,0],[28.74,53.88,1.423,0],[21.41,72.79,2.489,2],[31.97,71.55,1.554,1],[26.8,44.64,1.82,0],[17.99,65.95,1.701,0],[23.68,54.5,1.452,0],[23.82,44.32,1.865,0],[21.92,73.82,1.731,0],[23.16,49.17,1.952,0],[28.0,71.52,1.663,0],[22.0,39.9,1.79,0],[19.87,71.69,1.733,0],[23.04,38.78,2.64,2],[25.3,72.38,2.243,0],[29.35,30.1,1.262,1],[24.91,47.65,2.034,0],[25.51,61.82,1.636,0],[32.08,77.68,1.962,1],[21.8,66.53,2.042,0],[28.99,41.43,1.936,0],[23.25,28.3,2.437,0],[29.75,45.33,2.236,0],[22.61,35.4,1.619,0],[21.99,40.7,2.214,0],[17.15,70.63,1.658,0],[17.48,45.83,1.382,0],[21.46,26.64,2.307,0],[17.14,43.51,1.717,0],[30.5,71.96,1.562,0],[29.98,34.92,1.164,1],[23.82,20.42,1.601,1],[15.5,38.47,1.78,0],[19.65,45.04,1.605,0],[24.12,77.2,2.131,0],[32.09,27.35,2.204,1],[27.14,24.67,1.431,1],[24.89,50.71,2.294,0],[22.56,37.05,1.568,0],[25.96,30.05,2.14,1],[25.8,52.82,1.853,0],[28.71,77.22,2.027,0],[16.91,26.52,1.756,0],[21.52,28.76,2.021,0],[11.18,40.09,2.029,0],[21.9,42.93,1.133,2],[21.78,61.76,2.038,0],[33.35,73.02,1.592,1],[23.68,56.59,1.122,2],[15.01,74.65,1.229,0],[28.99,77.95,2.039,0],[24.98,31.73,2.077,0],[24.9,77.12,1.401,0],[25.36,64.63,1.849,0],[26.04,41.1,2.332,0],[22.66,70.91,2.279,0],[17.52,70.7,2.197,0],[31.39,41.42,0.583,1],[34.31,64.92,1.927,1],[27.84,73.88,2.365,0],[16.38,20.06,1.926,1],[16.93,29.19,1.432,0],[24.47,40.5,1.674,0],[26.49,55.84,2.406,0],[24.22,66.61,1.898,0],[20.77,31.79,1.526,0],[33.65,46.12,1.105,1],[24.2,63.57,1.703,0],[35.61,42.78,1.526,1],[22.29,31.52,1.773,0],[20.54,51.16,2.233,0],[18.56,36.61,1.699,0],[26.42,64.23,1.968,0],[29.56,64.44,1.457,0],[34.44,49.01,1.305,1],[28.31,50.29,1.379,0],[35.22,27.08,2.618,1],[25.2,46.94,2.189,0],[19.96,25.97,2.116,1],[30.26,37.11,1.814,0],[23.16,75.48,1.777,0],[19.77,40.6,2.013,0],[24.67,56.19,1.292,0],[24.01,65.98,1.277,0],[17.85,38.58,2.445,0],[12.34,65.39,2.187,0],[24.54,28.88,1.437,0],[20.02,53.92,1.494,0],[28.68,74.79,1.623,0],[27.34,60.6,1.572,0],[20.95,75.76,0.727,2],[29.4,38.27,1.934,0],[20.59,46.07,1.517,0],[26.05,43.63,2.192,0],[26.42,30.08,2.108,1],[19.04,55.87,1.596,0],[23.25,61.5,1.673,0],[29.28,74.6,1.743,0],[29.57,43.16,1.423,0],[16.08,52.98,1.555,0],[20.17,50.76,1.794,0],[29.38,37.87,1.974,0],[25.89,40.58,1.546,0],[25.01,79.02,2.938,2],[35.51,21.31,2.562,1],[26.67,20.63,1.916,1]];
+const LOSS_CURVE = [1.2795,1.2158,1.1608,1.1092,1.0643,1.0236,0.986,0.9518,0.9203,0.8928,0.8677,0.8444,0.823,0.8034,0.784,0.7663,0.7484,0.7312,0.7149,0.6994,0.6852,0.6714,0.6581,0.6452,0.6329,0.6204,0.6088,0.5963,0.5839,0.5714,0.5592,0.5473,0.5352,0.5237,0.512,0.5005,0.4896,0.4782,0.4669,0.4559,0.445,0.4342,0.4239,0.4139,0.4038,0.3947,0.3852,0.3758,0.3673,0.3586,0.3498,0.3414,0.3332,0.3252,0.3174,0.3104,0.3034,0.2966,0.2902,0.284,0.2784,0.2732,0.2673,0.2626,0.2577,0.2533,0.2494,0.2451,0.2413,0.238,0.2345,0.2314,0.2284,0.2256,0.223,0.2202,0.2179,0.2152,0.2128,0.2104,0.2083,0.2062,0.204,0.2022];
+
+const CODE_SNIPPETS = {
+  data: `water_heat_stress = ((soil_moist < 36) & (temp > 25)) | (soil_moist < 26) | (temp > 31)
+nutrient_stress = (ec < 1.15) | (ec > 2.45)
+y = np.zeros(N, dtype=int)
+y[water_heat_stress] = 1
+y[nutrient_stress & ~water_heat_stress] = 2`,
+  mlp: `for arch in [(8,), (32, 16), (64, 32)]:
+    for l2_reg in [0.001, 0.01, 0.1]:
+        mlp = MLPClassifier(hidden_layer_sizes=arch, activation='relu',
+                            solver='adam', alpha=l2_reg, early_stopping=True,
+                            validation_fraction=0.15, max_iter=400, random_state=42)
+        mlp.fit(X_tr_s, y_tr)`,
+  eval: `y_test_pred = best_mlp.predict(X_te_s)
+print(classification_report(y_te, y_test_pred,
+      target_names=['Healthy (0)', 'Water/Heat Stress (1)', 'Nutrient Imbalance (2)']))
+# Optimal: (32, 16), alpha=0.01 -> Val 92.00%, Test 93.78%`
+};
+
+const SPEAKER_NOTES = [
+  "0:00–0:30: Introduce the Final Project—moving from Midterm linear models to a 3-Layer MLP (5→32→16→3) for non-linear multi-class plant stress diagnosis.",
+  "0:30–1:15: Show the two real scatter plots: Water/Heat forms a diagonal coupled zone, while Nutrient Imbalance forms two disconnected bands around Healthy—explaining why Linear gets 0% Nutrient recall.",
+  "1:15–1:50: Explain the practical benefit: root-cause triage (Healthy vs Misting/Cooling vs Reservoir Dosing) without manual polynomial feature engineering.",
+  "1:50–2:30: Walk through the capacity progression: Linear Softmax (77.33%), Small MLP (82.22% val), and Tuned 3-Layer MLP (32, 16) reaching 93.78% test accuracy.",
+  "2:30–3:10: Highlight the ReLU hidden layers (no vanishing gradients), Softmax 3-class probabilities, and L2 + early stopping halting at epoch 84.",
+  "3:10–4:00: Walk through the verified test results: smooth cross-entropy curve, clean 3×3 confusion matrix (211/225), and Nutrient recall jumping from 0% to 82.1%.",
+  "4:00–4:30: Summarize the Midterm-to-Final arc, Burkov references, and point to the downloadable .py script and Colab notebook."
+];
+
+const slides = [...document.querySelectorAll('.slide')];
+const deck = document.getElementById('deck');
+let idx = 0, transMode = 0;
+const transClasses = ['', 'trans-zoom', 'trans-fade'];
+const transNames = ['✨ Parallax', '🔍 Depth', '🌫 Fade'];
+
+function fragsOf(s) { return [...s.querySelectorAll('.frag')]; }
+function updateHUD() {
+  document.getElementById('slide-counter').textContent = `${idx + 1} / ${slides.length}`;
+  document.getElementById('footer-ref').textContent = slides[idx].dataset.ref || '';
+  document.getElementById('progress-bar').style.width = `${((idx + 1) / slides.length) * 100}%`;
+  document.getElementById('notes-text').textContent = SPEAKER_NOTES[idx] || '';
+}
+
+function showSlide(nextIdx, showAllFrags = false) {
+  if (nextIdx < 0 || nextIdx >= slides.length) return;
+  slides.forEach((s, i) => {
+    s.classList.remove('active', 'prev');
+    if (i < nextIdx) s.classList.add('prev');
+    if (i === nextIdx) s.classList.add('active');
+  });
+  idx = nextIdx;
+  const frags = fragsOf(slides[idx]);
+  if (showAllFrags) frags.forEach(f => f.classList.add('visible'));
+  else frags.forEach((f, i) => setTimeout(() => f.classList.add('visible'), 110 + i * 95));
+  updateHUD();
+  triggerSlideAnimations(idx);
+}
+
+function nextStep() {
+  const hidden = fragsOf(slides[idx]).find(f => !f.classList.contains('visible'));
+  if (hidden) hidden.classList.add('visible');
+  else if (idx < slides.length - 1) showSlide(idx + 1, false);
+}
+function prevStep() { if (idx > 0) showSlide(idx - 1, true); }
+
+// Hideable Timer
+let secs = 0, timerRunning = false, timerInt = null;
+const timerPill = document.getElementById('timer-pill');
+const showTimerBtn = document.getElementById('show-timer-btn');
+const timerDisp = document.getElementById('timer-display');
+function renderTimer() {
+  timerDisp.textContent = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+  timerPill.classList.toggle('warn', secs >= 240 && secs < 300);
+  timerPill.classList.toggle('over', secs >= 300);
+}
+function toggleTimerRun() {
+  timerRunning = !timerRunning;
+  if (timerRunning) timerInt = setInterval(() => { secs++; renderTimer(); }, 1000);
+  else clearInterval(timerInt);
+}
+function setTimerHidden(hide) {
+  timerPill.classList.toggle('hidden', hide);
+  showTimerBtn.classList.toggle('hidden', !hide);
+  try { localStorage.setItem('ml_hide_timer', hide ? '1' : '0'); } catch {}
+}
+if (localStorage.getItem('ml_hide_timer') === '1') setTimerHidden(true);
+timerPill.addEventListener('click', e => { if (e.target.id !== 'hide-timer-btn') toggleTimerRun(); });
+timerPill.addEventListener('dblclick', () => { secs = 0; renderTimer(); });
+document.getElementById('hide-timer-btn').addEventListener('click', e => { e.stopPropagation(); setTimerHidden(true); });
+showTimerBtn.addEventListener('click', () => setTimerHidden(false));
+
+// Overview
+const overview = document.getElementById('overview');
+function toggleOverview() {
+  const open = !overview.classList.contains('open');
+  if (open) {
+    overview.innerHTML = slides.map((s, i) => `
+      <div class="ov-card ${i === idx ? 'current' : ''}" onclick="showSlide(${i}, true); toggleOverview();">
+        <div class="badge" style="margin-bottom:8px;">Slide ${i + 1}</div>
+        <h3>${s.dataset.title}</h3>
+        <p style="font-size:12px;color:var(--muted);margin-top:6px;">${s.dataset.ref || ''}</p>
+      </div>`).join('');
+  }
+  overview.classList.toggle('open', open);
+}
+
+document.getElementById('btn-prev').onclick = prevStep;
+document.getElementById('btn-next').onclick = nextStep;
+document.getElementById('btn-replay').onclick = () => showSlide(idx, false);
+document.getElementById('btn-trans').onclick = () => {
+  document.body.classList.remove(...transClasses.filter(Boolean));
+  transMode = (transMode + 1) % transClasses.length;
+  if (transClasses[transMode]) document.body.classList.add(transClasses[transMode]);
+  document.getElementById('btn-trans').textContent = transNames[transMode];
+};
+document.getElementById('btn-notes').onclick = () => document.getElementById('notes-drawer').classList.toggle('open');
+document.getElementById('close-notes').onclick = () => document.getElementById('notes-drawer').classList.remove('open');
+document.getElementById('btn-overview').onclick = toggleOverview;
+document.getElementById('btn-theme').onclick = () => {
+  const light = document.documentElement.classList.toggle('light');
+  document.getElementById('btn-theme').textContent = light ? '🌙 Dark' : '☀ Light';
+  triggerSlideAnimations(idx);
+};
+document.getElementById('btn-full').onclick = () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+};
+
+document.addEventListener('keydown', e => {
+  if (['ArrowRight', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); nextStep(); }
+  else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); prevStep(); }
+  else if (e.key.toLowerCase() === 'n') document.getElementById('notes-drawer').classList.toggle('open');
+  else if (e.key.toLowerCase() === 'o' || e.key.toLowerCase() === 'g' || e.key === 'Escape') toggleOverview();
+  else if (e.key.toLowerCase() === 'l') document.getElementById('btn-theme').click();
+  else if (e.key.toLowerCase() === 'r') showSlide(idx, false);
+  else if (e.key.toLowerCase() === 't') document.getElementById('btn-trans').click();
+  else if (e.key.toLowerCase() === 'm') setTimerHidden(!timerPill.classList.contains('hidden'));
+  else if (e.key.toLowerCase() === 'f') document.getElementById('btn-full').click();
+  else if (e.key.toLowerCase() === 'p') document.body.classList.toggle('print-mode');
+});
+
+let touchX = 0;
+deck.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+deck.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (dx < -45) nextStep(); else if (dx > 45) prevStep();
+}, { passive: true });
+
+const codeBox = document.getElementById('code-box');
+codeBox.textContent = CODE_SNIPPETS.data;
+document.querySelectorAll('.code-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.code-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    codeBox.textContent = CODE_SNIPPETS[btn.dataset.tab];
+  });
+});
+
+// Neural Hero Canvas (5 -> 8 -> 6 -> 3 visual proxy)
+function drawNNHero() {
+  const c = document.getElementById('nn-hero'); if (!c) return;
+  const ctx = c.getContext('2d');
+  c.width = c.offsetWidth; c.height = c.offsetHeight;
+  const layers = [5, 8, 6, 3];
+  const nodes = layers.map((cnt, li) => {
+    const x = c.width * (0.14 + li * 0.24);
+    return Array.from({ length: cnt }, (_, ni) => ({ x, y: c.height * ((ni + 1) / (cnt + 1)) }));
+  });
+  let t = 0;
+  function frame() {
+    if (idx !== 0) return;
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (let l = 0; l < nodes.length - 1; l++) {
+      nodes[l].forEach((a, i) => nodes[l + 1].forEach((b, j) => {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        const p = (t * 0.018 + (i + j) * 0.13) % 1;
+        const px = a.x + (b.x - a.x) * p, py = a.y + (b.y - a.y) * p;
+        ctx.fillStyle = l === 2 ? 'rgba(16,185,129,0.55)' : 'rgba(168,85,247,0.45)';
+        ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI * 2); ctx.fill();
+      }));
+    }
+    nodes.forEach((lay, li) => lay.forEach(n => {
+      ctx.fillStyle = li === 0 ? '#38bdf8' : li === 3 ? '#10b981' : '#a855f7';
+      ctx.beginPath(); ctx.arc(n.x, n.y, 4.5, 0, Math.PI * 2); ctx.fill();
+    }));
+    t++; requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+function drawScatters() {
+  const c1 = document.getElementById('scatter-wh'), c2 = document.getElementById('scatter-ec');
+  if (!c1 || !c2) return;
+  const colors = ['#10b981', '#f59e0b', '#a855f7'];
+  let nShow = 10;
+  function frame() {
+    nShow = Math.min(SCATTER_PTS.length, nShow + 12);
+    // Plot 1: Temp (10..38) vs Soil Moist (20..80)
+    const x1 = c1.getContext('2d'), w = c1.width, h = c1.height;
+    x1.clearRect(0, 0, w, h);
+    x1.fillStyle = 'rgba(245,158,11,0.10)'; x1.fillRect(0, 0, w, h * 0.14);
+    for (let i = 0; i < nShow; i++) {
+      const [temp, moist, , y] = SCATTER_PTS[i];
+      const px = 22 + ((temp - 10) / 28) * (w - 40);
+      const py = h - 22 - ((moist - 20) / 60) * (h - 40);
+      x1.fillStyle = colors[y]; x1.beginPath(); x1.arc(px, py, 3.2, 0, Math.PI * 2); x1.fill();
+    }
+    x1.fillStyle = '#93b4cc'; x1.font = '11px sans-serif';
+    x1.fillText('Temp (°C) →', w - 75, h - 6); x1.fillText('Moist %', 6, 14);
+
+    // Plot 2: EC (0.5..3.2) vs Temp
+    const x2 = c2.getContext('2d');
+    x2.clearRect(0, 0, w, h);
+    const ecToX = ec => 22 + ((ec - 0.5) / 2.7) * (w - 40);
+    x2.fillStyle = 'rgba(168,85,247,0.12)';
+    x2.fillRect(22, 12, ecToX(1.15) - 22, h - 34);
+    x2.fillRect(ecToX(2.45), 12, w - 18 - ecToX(2.45), h - 34);
+    for (let i = 0; i < nShow; i++) {
+      const [temp, , ec, y] = SCATTER_PTS[i];
+      const px = ecToX(ec), py = h - 22 - ((temp - 10) / 28) * (h - 40);
+      x2.fillStyle = colors[y]; x2.beginPath(); x2.arc(px, py, 3.2, 0, Math.PI * 2); x2.fill();
+    }
+    x2.strokeStyle = '#ef4444'; x2.setLineDash([5, 4]); x2.lineWidth = 2;
+    x2.beginPath(); x2.moveTo(ecToX(1.8), 10); x2.lineTo(ecToX(1.8), h - 18); x2.stroke();
+    x2.setLineDash([]);
+    x2.fillStyle = '#ef4444'; x2.font = '11px sans-serif'; x2.fillText('Linear Cut Fails', ecToX(1.8) + 6, 22);
+    x2.fillStyle = '#93b4cc'; x2.fillText('EC (mS/cm) →', w - 88, h - 6);
+    if (nShow < SCATTER_PTS.length) requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+function drawMLPLoss() {
+  const c = document.getElementById('mlp-loss'); if (!c) return;
+  const ctx = c.getContext('2d'), w = c.width, h = c.height, pad = 28;
+  let k = 2;
+  function frame() {
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(147,180,204,0.22)'; ctx.strokeRect(pad, 14, w - pad - 12, h - 38);
+    const mapX = i => pad + (i / (LOSS_CURVE.length - 1)) * (w - pad - 16);
+    const mapY = v => h - 26 - (v / 1.35) * (h - 44);
+    ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.6; ctx.beginPath();
+    for (let i = 0; i < k; i++) { const x = mapX(i), y = mapY(LOSS_CURVE[i]); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    ctx.stroke();
+    ctx.fillStyle = '#34d399'; ctx.font = '11px sans-serif';
+    ctx.fillText(`Epoch ${k} / ${LOSS_CURVE.length} • Loss: ${LOSS_CURVE[k - 1].toFixed(3)}`, pad + 8, 30);
+    if (k < LOSS_CURVE.length) { k += 2; requestAnimationFrame(frame); }
+  }
+  frame();
+}
+
+function triggerSlideAnimations(sIdx) {
+  if (sIdx === 0) drawNNHero();
+  if (sIdx === 1) drawScatters();
+  if (sIdx === 5) drawMLPLoss();
+}
+
+updateHUD();
+triggerSlideAnimations(0);
+</script>
+</body>
+</html>
