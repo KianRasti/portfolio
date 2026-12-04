@@ -142,10 +142,10 @@
     background: var(--stone); border: 1px solid var(--line); border-radius: 6px;
     padding: 9px 12px; margin: 7px 0;
     font-family: 'Cambria Math', Georgia, 'Times New Roman', serif;
-    font-size: clamp(0.86rem, 1.06vw, 0.98rem);
-    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px;
+    font-size: clamp(0.84rem, 1.02vw, 0.96rem);
+    text-align: center; line-height: 1.5; white-space: nowrap;
   }
-  .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; font-size: 0.86em; line-height: 1.1; }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 3px; font-size: 0.85em; line-height: 1.1; }
   .frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 4px 2px; }
   .frac > span:last-child { padding: 2px 4px 0; }
   .sym { font-style: italic; }
@@ -405,17 +405,17 @@
         <div class="box frag">
           <div class="meta-line" style="color:#f0a360;">ReLU (Sec. 6.1.2)</div>
           <div class="math-box">relu(z) = max(0, z)</div>
-          <p class="muted" style="font-size:12px;">Adds non-linearity while keeping gradient = 1 for z &gt; 0 so gradients don't vanish across layers.</p>
+          <p class="muted" style="font-size:12.5px;">Lets the network learn curved boundaries while keeping gradients steady across hidden layers.</p>
         </div>
         <div class="box frag">
           <div class="meta-line" style="color:#8fd16a;">Softmax (Sec. 6.2.2)</div>
-          <div class="math-box">σ<sup>(j)</sup>(z) = <div class="frac"><span>exp(z<sup>(j)</sup>)</span><span>∑<sub>k=1..3</sub> exp(z<sup>(k)</sup>)</span></div></div>
-          <p class="muted" style="font-size:12px;">Turns the 3 final logits into class probabilities that always sum to 1.0.</p>
+          <div class="math-box">σ<sup>(j)</sup>(z) = <span class="frac"><span>e<sup>z<sub>j</sub></sup></span><span>∑<sub>k=1..3</sub> e<sup>z<sub>k</sub></sup></span></span></div>
+          <p class="muted" style="font-size:12.5px;">Converts the 3 final layer scores into probabilities for Healthy, Water/Heat, and Nutrient that add up to 1.</p>
         </div>
         <div class="box frag">
           <div class="meta-line" style="color:#c79be0;">Loss &amp; Early Stop (Sec. 8.4)</div>
-          <div class="math-box">−<div class="frac"><span>1</span><span>N</span></div>∑∑ y<sub>i,c</sub> ln ŷ<sub>i,c</sub> + α∑‖W<sub>l</sub>‖<sub>F</sub>²</div>
-          <p class="muted" style="font-size:12px;">Trained with Adam; early stopping halted cleanly at <strong>epoch 84</strong> before overfitting.</p>
+          <div class="math-box">−<span class="frac"><span>1</span><span>N</span></span> ∑∑ y<sub>i,c</sub> ln ŷ<sub>i,c</sub> + α∑‖W<sub>l</sub>‖<sub>F</sub>²</div>
+          <p class="muted" style="font-size:12.5px;">Trained with Adam; early stopping paused training at <strong>epoch 84</strong> before the model could overfit noise.</p>
         </div>
       </div>
     </div>
